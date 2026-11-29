@@ -1,0 +1,72 @@
+= 0031 -- JDK 21 and the shared build container
+// SPDX-License-Identifier: GPL-3.0-or-later
+:idprefix:
+:idseparator: -
+
+*Status:* Accepted (2026-11-29). The author's decision: every repository builds in the shared
+images of https://github.com/drehtuer/BuildContainers[BuildContainers], and podsilo moves to
+JDK 21 to do so.
+
+== Context
+
+The dev container was this repository's own: Ubuntu 24.04, OpenJDK 17, an Android SDK installed by
+`post-create.sh` into a named volume, Claude Code, and four host-specific build args. CI installed
+JDK 17 with `setup-java` on a plain runner. So the two environments matched by convention only, and
+the five Android apps on this machine each kept their own multi-gigabyte image and SDK volume.
+
+BuildContainers publishes one layered family instead: `android` (JDK 21, the SDK) for builds and
+CI, `android-emulator` on top of it for the dev containers that run one. It carries only JDK 21,
+which the other four apps already use.
+
+CLAUDE.md §4 asked for JDK 17 and "not 21 unless AGP demands it". AGP does not demand it. The reason
+is the shared image: a second JDK in it would be carried by every repository for this one.
+
+== Decision
+
+* *JDK 21* runs Gradle, here and in CI.
+* *The bytecode target moves to Java 21 too* (`JavaVersion.VERSION_21` in every Android module).
+The four pure-JVM modules (`:core:model`, `:core:naming`, `:core:sync`, `:core:gpodder`) declare no
+target and compile for the JDK that runs them, so on JDK 21 they produce Java 21 bytecode whether
+or not this changes. Keeping the Android modules on 17 would have meant consuming 21 from 17, which
+Kotlin refuses for inline functions; pinning everything back to 17 would have meant new
+configuration in four modules to stand still. D8 desugars Java 21 bytecode for `minSdk` 33, and
+the other apps on the shared image already target 21.
+* *The dev container* is `ghcr.io/drehtuer/android-emulator` plus a thin `.devcontainer/Dockerfile`
+for what only this repository uses: the three linters CI runs first, the documentation toolchain,
+and the `android-35;google_apis;x86_64` system image for Tier 2.
+* *CI's `build` job* runs in `ghcr.io/drehtuer/android`, the same layers without the emulator, as
+the image's user `builder` rather than root. The digest is pinned and moves with the dev
+container's in one Renovate PR (`renovate.json5`).
+
+== Not chosen
+
+*Keeping JDK 17 and a repository-specific image.* It works, and it is what this decision replaces:
+a separate toolchain to keep current, and CI that only agrees with the dev container by
+convention.
+
+*Keeping the bytecode target at 17 on JDK 21.* Possible with an explicit `jvmTarget`/`release` in
+all twelve modules. Nothing here needs 17 bytecode: the app is not a library, and `minSdk` 33
+devices run whatever D8 produces.
+
+*The shared image's API 37 ATD system image for Tier 2.* ATD images strip system apps to boot
+faster, and the device test set exercises the SAF folder picker, which needs DocumentsUI. Whether
+it would pass there is untested; until it is, the thin layer adds the API 35 image the device tests
+have always run on (backlog).
+
+== Consequences
+
+* `./gradlew` in the dev container and in CI runs on the same JDK from the same image; reproducing a
+CI failure is the same command in the dev container (dev-environment.adoc §2).
+* The Android SDK is no longer a volume, so `post-create.sh` installs nothing and repairs nothing:
+the image owns the SDK through the group `toolchain`, and `sudo host-access` joins the host's
+`/dev/kvm` and Docker socket groups (dev-environment.adoc §4).
+* The thin layer is rebuilt when the shared image's digest moves -- weekly, through Renovate. Its
+largest part is the 1.5 GB system image, downloaded again on each rebuild.
+* Claude Code is no longer in the container. It runs on the host and builds through the container
+with `devcontainer exec`.
+* `gradle/gradle-daemon-jvm.properties` asks for a Java 21 daemon, so Gradle starts on a JDK 21
+whatever `JAVA_HOME` says. It exists for the one build that is not in the image: CodeQL's default
+setup builds on a plain runner, picks `JAVA_HOME=17` there, and failed with _"The Gradle daemon is
+running on Java 17, but the project is compiled for Java 21"_. The runner has a JDK 21 as well;
+the criteria make Gradle use it. No download URLs are given, so Gradle never fetches a JDK.
+* CLAUDE.md §4's "JDK 17" is superseded by this record.

@@ -225,7 +225,8 @@ docs/
 
 === Toolchain that must be inside the container
 
-* *JDK 17* (Temurin). Android Gradle Plugin requires 17; do not use 11 or 21 unless AGP demands it.
+* *JDK 21*, from the shared build image (`ghcr.io/drehtuer/android`, BuildContainers), which CI
+uses as well. Superseded the original "JDK 17 (Temurin)" on 2026-11-29: `decisions/0031`.
 * *Android SDK command-line tools*, installed non-interactively with licences accepted:
  ** `platform-tools` (adb)
  ** `platforms;android-35` (or current stable `compileSdk`)
@@ -235,8 +236,9 @@ docs/
 * *Gradle* via the wrapper only (`./gradlew`). Do not install a system Gradle and do not bypass
 the wrapper.
 * `git`, `curl`, `unzip`, `ca-certificates`, `ripgrep`.
-* Persist `~/.gradle`, `~/.android`, and the SDK dir as named Docker volumes so rebuilds don't
-re-download gigabytes.
+* Persist `~/.gradle` and `~/.android` as named Docker volumes so rebuilds don't re-download
+gigabytes. Since `decisions/0031` the SDK is in the image, and the volumes (`gradle-cache`,
+`android-user`) are shared with the other repositories on the same image.
 
 === Host environment: Windows + WSL2 + Docker
 

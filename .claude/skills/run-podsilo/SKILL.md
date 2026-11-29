@@ -16,7 +16,7 @@ Node in this container.
 
 ## Prerequisites
 
-Nothing to install: the dev container already carries JDK 17, the Android SDK at
+Nothing to install: the dev container already carries JDK 21, the Android SDK at
 `/opt/android-sdk`, a `podsilo-ci` AVD, and a writable `/dev/kvm`. Verify with:
 
 ```bash

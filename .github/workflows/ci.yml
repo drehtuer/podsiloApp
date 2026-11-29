@@ -4,10 +4,18 @@
 # without an emulator (see CLAUDE.md §4/§7). Instrumented tests (Tier 2) are
 # deliberately not run here; §4 asks for Tier 1 + Tier 3 as the supported path.
 #
-# Eight checks in one job, in this order: yamllint, shellcheck, asciidoctor,
-# ktlint, detekt, Android lint, the Tier 1 unit tests, then both APK builds. The
-# three cheapest come first and need no JDK. One job rather than seven means the badge answers one
-# question — "is main healthy" — and the step that failed is one click away.
+# Eight checks in two jobs: `lint` runs yamllint, shellcheck and asciidoctor,
+# the three cheapest, which need no JDK and fail a config typo in seconds;
+# `build` then runs ktlint, detekt, Android lint, the Tier 1 unit tests and both
+# APK builds. `build` waits for `lint`, so the badge still answers one question —
+# "is main healthy" — and the step that failed is one click away.
+#
+# BUILD CONTAINER. `build` runs inside ghcr.io/drehtuer/android (JDK 21, the
+# Android SDK), the image the dev container is built on
+# (https://github.com/drehtuer/BuildContainers): a red build here reproduces in
+# the dev container with the same Gradle command. It runs as the image's user,
+# builder, not root. The digest is pinned and moves with the dev container's in
+# one Renovate PR.
 #
 # The unit-test step also measures coverage, and a SonarQube Cloud scan then
 # ingests the JaCoCo XML — that is where the two coverage badges in README.adoc
@@ -78,39 +86,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    # Only release-triggered runs actually write anything (attaching the APK to
-    # the release); push/pull_request runs never exercise that permission.
-    permissions:
-      contents: write
-      # SonarQube decorates the pull request with its findings.
-      pull-requests: write
-    # At job level so the `if:` on the scan step can see it — a step's own `env:`
-    # is not in scope for that step's own condition.
-    env:
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+  lint:
+    runs-on: ubuntu-26.04
     steps:
+      # The linters read files, not history: a shallow clone is enough.
       - uses: actions/checkout@v7
-        with:
-          # versionCode is `git rev-list --count HEAD` (app/build.gradle.kts). The
-          # default shallow clone would make every build number 1. SonarQube
-          # needs the same full history for a second reason: it attributes issues
-          # to a commit and an author, and works out what "new code" means from
-          # the dates — against a shallow clone every line reads as new.
-          fetch-depth: 0
 
       # Repository hygiene for the two languages Gradle cannot see: YAML (the
       # workflows, the compose file, detekt's config) and bash (the
       # scripts under .devcontainer/ and scripts/, which have no tests at all).
-      # Both run before the JDK is set up — neither needs it, and a config typo
+      # A job of their own, before `build`: neither needs a JDK, and a config typo
       # should fail in seconds rather than after a full test run.
       #
       # Rules live in .yamllint.yml and .shellcheckrc at the repository root, so
-      # these commands behave identically in the dev container, which carries both
-      # tools. Installed from Ubuntu's archive rather than trusting the runner
-      # image's preinstalled set, which also keeps the version close to noble's —
-      # a linter that disagrees with the container is worse than no linter.
+      # these commands behave identically in the dev container, which carries all
+      # three tools. Installed from Ubuntu's archive on an ubuntu-26.04 runner —
+      # the archive the dev container's layer installs them from — rather than
+      # trusting the runner image's preinstalled set: a linter that disagrees with
+      # the container is worse than no linter.
       - name: Install YAML, shell and AsciiDoc linters
         run: |
           sudo apt-get update -qq
@@ -132,11 +125,40 @@ jobs:
       - name: asciidoctor
         run: git ls-files -z '*.adoc' | xargs -0 -r asciidoctor --failure-level=WARN -o /dev/null
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6
+  build:
+    needs: lint
+    runs-on: ubuntu-latest
+    # JDK 21 and the Android SDK come from the image; no setup-java, no SDK
+    # install. Same digest as .devcontainer/Dockerfile's FROM (that one is the
+    # -emulator variant, which is this image plus the emulator).
+    container:
+      image: ghcr.io/drehtuer/android:latest@sha256:bb40dd3da627c901231473110385d357cda3fe8ed7f3a108c7dfb4d2df5d3e07
+    # Only release-triggered runs actually write anything (attaching the APK to
+    # the release); push/pull_request runs never exercise that permission.
+    permissions:
+      contents: write
+      # SonarQube decorates the pull request with its findings.
+      pull-requests: write
+    env:
+      # At job level so the `if:` on the scan step can see it — a step's own
+      # `env:` is not in scope for that step's own condition.
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      # In a container job the JVM takes user.home from /etc/passwd
+      # (/home/builder), not from $HOME (/github/home), so Gradle would use
+      # /home/builder/.gradle while setup-gradle saves and restores
+      # $HOME/.gradle — a cache that is never hit. Naming the directory makes
+      # both agree. Robolectric's android-all jars also land under user.home
+      # (~/.m2); they are not cached here, so nothing else needs moving.
+      GRADLE_USER_HOME: /home/builder/.gradle
+    steps:
+      - uses: actions/checkout@v7
         with:
-          distribution: temurin
-          java-version: "17"
+          # versionCode is `git rev-list --count HEAD` (app/build.gradle.kts). The
+          # default shallow clone would make every build number 1. SonarQube
+          # needs the same full history for a second reason: it attributes issues
+          # to a commit and an author, and works out what "new code" means from
+          # the dates — against a shallow clone every line reads as new.
+          fetch-depth: 0
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1

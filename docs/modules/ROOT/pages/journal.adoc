@@ -6950,3 +6950,72 @@ remedy is the same. Lock file maintenance is deliberately off; see `backlog.adoc
 No Kotlin changed, so `ktlintCheck detekt test` has nothing new to say. The YAML comments that
 listed `dependabot.yml` among the linted files were updated: `.yamllint.yml`, `ci.yml` and the
 Dockerfile.
+
+== 2026-11-29 — The shared build container, and JDK 21
+
+*Attempted:* the author moved every repository with a dev container onto the shared images of
+https://github.com/drehtuer/BuildContainers[BuildContainers], built so that local builds and CI
+run in the same container, and decided that podsilo moves to JDK 21 to do so. The record is
+`decisions/0031`; this entry is how it went.
+
+*The dev container* is `ghcr.io/drehtuer/android-emulator` (JDK 21, the SDK, the emulator) plus a
+thin `.devcontainer/Dockerfile` for what no other repository uses: yamllint, shellcheck and
+asciidoctor; kramdown-asciidoc, Antora and asciidoctor-kroki at the docs.yml pins; python3 with
+`python3-yaml`; and the `android-35;google_apis;x86_64` system image. The image's user is
+`builder`; the devcontainer CLI remaps it to the host UID, and `sudo host-access` (postStartCommand,
+builder's only sudo rule) joins the host's kvm and docker GIDs. That replaces the four build args,
+the SDK volume and `post-create.sh`'s chown and group repair. Claude Code and its config volume are
+gone: Claude runs on the host and builds with `devcontainer exec`.
+
+*CI* splits into `lint` (the three linters, on an `ubuntu-26.04` runner from the archive the thin
+layer installs them from) and `build` (everything Gradle, in `ghcr.io/drehtuer/android` at a pinned
+digest, as builder). `setup-java` is gone. `GRADLE_USER_HOME` is set on `build`: in a container job
+the JVM takes `user.home` from `/etc/passwd` (`/home/builder`), not `$HOME` (`/github/home`), so
+Gradle and `setup-gradle` would otherwise disagree on where the cache is and it would never be
+restored -- found on NextAlarmApp's migration the same day.
+
+*JDK 21 changed the bytecode target too.* The four pure-JVM modules declare no target and compile
+for the JDK that runs them, so on JDK 21 they produce Java 21 regardless; the Android modules moved
+from `VERSION_17` to `VERSION_21` with them rather than consume 21 from 17.
+
+*Renovate* covers the build container now: the manager-level switches for `dockerfile`,
+`docker-compose` and `devcontainer` became package rules, because a manager switched off as a whole
+cannot be switched back on for one image, and a last rule re-enables `ghcr.io/drehtuer/**` as one
+"build container" PR. A local lookup dry run extracted all three references (the thin layer's
+`FROM`, ci.yml's `container:`) with no skip reason; opodsync's PHP base and the Kroki images stay
+off.
+
+*Two things the move surfaced:*
+
+* *A worktree is not a checkout inside the container.* `.git` in a worktree points at the main
+repository's path on the host, which is not mounted, so `git ls-files` returns nothing --
+`shellcheck` and `asciidoctor` then "pass" on zero files -- and `versionCode` (`git rev-list`)
+cannot be computed. A normal clone is unaffected; the tests below ran in one.
+* *CodeQL's default setup failed on the PR*, the one build not in the image: it runs Gradle on a
+plain runner and set `JAVA_HOME` to JDK 17 there -- _"The Gradle daemon is running on Java 17, but
+the project is compiled for Java 21"_. `gradle/gradle-daemon-jvm.properties` (`toolchainVersion=21`)
+makes Gradle start its daemon on the runner's JDK 21 instead; in the image the running JDK already
+matches. Moving CodeQL into the container would mean replacing the default setup, a repository
+setting, with a workflow -- not done here.
+* *`post-create.sh` failed once on first start*, at `sdkmanager --list_installed`, and passed on
+every re-run. A fresh `~/.android` volume did not reproduce it, so the likely cause is other
+containers using the shared `android-user` volume at the same moment (sdkmanager keeps its own CLI
+in there). The listing is informational, so it warns now instead of failing the container.
+
+*Verified, in a fresh clone of this branch in the new dev container:*
+
+* The dev container builds and starts through the devcontainer CLI; `builder` is remapped to the
+host UID 1000 and is in `toolchain`, `docker-host` and `kvm`; `docker version` reaches the host
+daemon; `emulator -accel-check` says "KVM (version 12) is installed and usable"; the SDK is
+writable; `sudo -n true` is refused.
+* `yamllint .` (0 errors), `shellcheck` on all 6 scripts and `asciidoctor --failure-level=WARN` on
+all 27 `.adoc` files: clean.
+* CI's Gradle sequence, `ktlintCheck detekt lint coverage assembleDebug assembleRelease`, on
+JDK 21: `BUILD SUCCESSFUL`, 932 tasks. *931 tests, 0 failures, 3 skipped* (the opodsync
+integration tests, which skip without `PODSILO_OPODSYNC_URL`). The APKs in the workspace belong to
+the host user.
+
+*Not verified:* the device test set on any emulator in the new container (Tier 2 boots need minutes
+and were not run; `emulator -accel-check` reports KVM usable, and an AVD created from the API 35
+image gets the right `image.sysdir.1` without the script's rewrite), and whether it would pass on
+the shared image's ATD image (backlog). The opodsync integration test was not run either.

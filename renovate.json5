@@ -40,21 +40,21 @@
   prHourlyLimit: 0,
   labels: ["dependencies"],
 
-  // NOT COVERED, deliberately:
-  //   - Docker (.devcontainer/Dockerfile: ubuntu:24.04, opodsync.Dockerfile:
-  //     php:8.3-apache, and the images in docker-compose.yml). Both bases are
-  //     rolling tags that already receive patches on `docker pull`, so the only
-  //     PR a bot could open is the major/minor jump — 24.04 -> 26.04 — which is
-  //     exactly the change the LTS pin exists to prevent. Dev-container images
-  //     also ship in nothing (dev-environment.adoc).
+  // Docker images: only the shared build container is covered (last rule
+  // below). The others stay out deliberately:
+  //   - opodsync.Dockerfile's php:8.3-apache and the Kroki images in
+  //     docker-compose.yml: test and docs servers that ship in nothing, on
+  //     rolling or hand-kept tags (docs.yml mirrors the compose file's pins).
   //   - Dev container features: devcontainer.json declares none, on purpose.
-  // Renovate detects all of these out of the box, so they are switched off by
-  // name rather than by omission.
-  dockerfile: { enabled: false },
-  "docker-compose": { enabled: false },
-  devcontainer: { enabled: false },
+  // These are package rules rather than `dockerfile: { enabled: false }`,
+  // because a manager switched off as a whole cannot be switched back on for the
+  // build container.
 
   packageRules: [
+    {
+      matchManagers: ["dockerfile", "docker-compose", "devcontainer"],
+      enabled: false,
+    },
     // Generated and kept in sync by the ansible-github playbook, which reverts
     // any edit made here — its action pins are bumped in that playbook's
     // template instead.
@@ -130,15 +130,30 @@
       prConcurrentLimit: 3,
     },
     {
-      // Only the `uses:` lines. Renovate also reads the versions *inside* the
-      // workflows — setup-java's `java-version: 17`, setup-node's `node-version`,
-      // the Kroki service images in docs.yml — and would propose JDK 25 and
+      // Only the `uses:` lines, plus the build container (next rule). Renovate
+      // also reads the versions *inside* the workflows — setup-node's
+      // `node-version`, the Kroki service images in docs.yml — and would propose
       // Node 26. Each of those mirrors the dev container on purpose ("Same images
-      // and pins as .devcontainer/docker-compose.yml", docs.yml), and the dev
-      // container is not covered (above), so the two move together, by hand.
+      // and pins as .devcontainer/docker-compose.yml", docs.yml), so they move
+      // together, by hand.
       matchManagers: ["github-actions"],
       matchDepTypes: ["uses-with", "service", "container"],
       enabled: false,
+    },
+
+    // The shared build container (ghcr.io/drehtuer/android in ci.yml's `build`
+    // job, ghcr.io/drehtuer/android-emulator in .devcontainer/Dockerfile's FROM).
+    // BuildContainers rebuilds both every Sunday night, so this is a weekly
+    // digest bump: one PR that moves CI and the dev container together, because
+    // reproducing a CI failure locally depends on them being the same image.
+    // Last, so it re-enables what the rules above switch off; no release-age
+    // wait, because the images come from this author's own repository.
+    {
+      matchPackageNames: ["ghcr.io/drehtuer/**"],
+      enabled: true,
+      groupName: "build container",
+      semanticCommitScope: "build-container",
+      minimumReleaseAge: null,
     },
   ],
 }

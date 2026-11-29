@@ -35,19 +35,19 @@ below differ enormously in how well-proven they are.
 
 | Dev container builds and starts
 | ✅ Verified
-| Repeatedly, incl. 2026-07-31
+| 2026-11-29 on the shared build image (`ghcr.io/drehtuer/android-emulator` + `.devcontainer/Dockerfile`)
 
-| Android SDK provisioning (`post-create.sh`)
+| Android SDK in the image
 | ✅ Verified
-| Idempotent, installs into the named volume
+| JDK 21, platforms 37.x, build-tools 37.0.0, emulator, `android-35;google_apis;x86_64` -- nothing to provision
 
 | Portability across hosts with different UID/GID
 | ✅ Verified
-| 2026-07-31: second machine, uid 1002 / docker gid 108 -- see <<4-host-uidgid-portability,§4>>
+| 2026-11-29: `builder` remapped to the host UID, `sudo host-access` joins the kvm/docker GIDs -- see <<4-host-uidgid-portability,§4>>
 
 | *Tier 1 -- `./gradlew ktlintCheck detekt test`*
 | ✅ *Verified green*
-| 2026-08-22: *796 tests, 0 failures, 3 skipped*, exit 0. This row is the one place the count is kept -- README quotes it, and nothing else should
+| 2026-11-29: *931 tests, 0 failures, 3 skipped*, exit 0 (JDK 21, in the shared build container). This row is the one place the count is kept -- README quotes it, and nothing else should
 
 | `./gradlew assembleDebug`
 | ✅ Verified
@@ -59,11 +59,11 @@ below differ enormously in how well-proven they are.
 
 | `docker` from inside the container
 | ✅ Verified
-| Host daemon, group aligned at runtime by `post-create.sh`
+| Host daemon, group joined at start by `sudo host-access`
 
 | `gh` (GitHub CLI)
 | ✅ Verified
-| 2.97.0, upstream release tarball
+| From the shared image (GitHub's apt repository)
 
 | `/dev/kvm` usable in-container
 | ✅ Verified
@@ -192,6 +192,21 @@ Then, inside the container:
 
 That is the full Tier 1 acceptance check and the same sequence CI runs.
 
+*Building from the host* -- for Claude Code, which runs on the host rather than in the container, or
+for anything else -- goes through the same container with `devcontainer exec`:
+
+[,bash]
+----
+devcontainer up   --workspace-folder .
+devcontainer exec --workspace-folder . ./gradlew ktlintCheck detekt test
+----
+
+The container is the shared build image `ghcr.io/drehtuer/android-emulator` plus a thin layer for
+this repository (`.devcontainer/Dockerfile`); CI's `build` job runs in `ghcr.io/drehtuer/android`,
+which is the same image without the emulator. Both are built in
+https://github.com/drehtuer/BuildContainers[BuildContainers], whose README has the conventions
+(user, volumes, `host-access`). A red CI build therefore reproduces with the same command here.
+
 '''
 
 == 3. Host prerequisites (Windows + WSL2 + Docker)
@@ -262,50 +277,33 @@ Delete that mount line if you have no host git config.
 
 == 4. Host UID/GID portability
 
-*You should not need to change anything here for a new machine.* This section explains why, since
-the four host-specific build args in `.devcontainer/devcontainer.json` look like they need editing.
+*There is nothing to configure for a new machine.* The shared build image takes care of it, in two
+steps:
 
-|===
-| Arg | Committed default | What it actually is on your host
+* *The user is `builder`*, uid 1001 in the image -- the uid of GitHub's hosted runner, so the same
+image works in CI's `container:` job. At container start the devcontainer CLI rewrites it to the
+host user's UID (`updateRemoteUserUID`, on by default; the image name gains a `-uid` suffix), so
+files in the workspace belong to you. The Android SDK belongs to the group `toolchain`, not to
+builder's own group: the rewrite changes builder's primary GID as well, and the `toolchain`
+membership survives it, so the SDK stays writable (AGP can still download a missing component).
+* *`/dev/kvm` and the bind-mounted `/var/run/docker.sock` carry the host's GIDs*, which differ
+between machines. `postStartCommand` runs `sudo host-access`, which creates groups with exactly
+those GIDs and adds builder to them. It never changes the device or the socket -- the socket is a
+bind mount, so that would change it on the host too. It is builder's only sudo rule: anything else
+the container needs belongs in `.devcontainer/Dockerfile`.
 
-| `USER_UID` / `USER_GID`
-| `1000`
-| `id -u` / `id -g`
+The two shared volumes, `gradle-cache` (`~/.gradle`) and `android-user` (`~/.android`: AVDs, adb
+keys), are the same for every repository on the shared images, and start out owned by builder.
 
-| `KVM_GID`
-| `993`
-| `getent group kvm \\| cut -d: -f3`
-
-| `DOCKER_GID`
-| `109`
-| `getent group docker \\| cut -d: -f3`
-|===
-
-These are *best-effort defaults, not requirements*, because a build arg cannot know the host's IDs
-in the general case, and two of the three things that depend on them are decided _after_ the image
-is built:
-
-* The devcontainer CLI rewrites the container user's UID/GID at container start
-(`updateRemoteUserUID`, on by default) to match the host user -- you can spot this in the image
-name, which gains a `-uid` suffix. It chowns `$HOME`, but *not* the named volumes, so
-`/opt/android-sdk` keeps whatever ownership the image gave it.
-* `/dev/kvm` and the bind-mounted `/var/run/docker.sock` arrive carrying the *host's* GIDs,
-whatever those happen to be.
-
-So `post-create.sh` repairs all of it at runtime, where the real IDs are knowable: it re-chowns the
-persisted directories to the current user, and aligns the `kvm`/`docker` groups to whatever GID owns
-those nodes (adding the user to an existing group if the GID is already taken, and never `chgrp`-ing
-the socket itself -- it is a bind mount, so that would change it on the host too).
-
-This was not theoretical: the project moved from a `uid 1000` / `docker gid 109` machine to a
-`uid 1002` / `docker gid 108` one, and every one of these broke at once. See
-<<8-2-android-sdk-install-skips-every-package,§8.2>> for the failure mode, which is much less obvious
-than it sounds.
+This replaced four host-specific build args (`USER_UID`, `USER_GID`, `KVM_GID`, `DOCKER_GID`) and a
+runtime repair in `post-create.sh` that re-chowned the volumes and realigned the groups. That repair
+was not theoretical: the project once moved from a `uid 1000` / `docker gid 109` machine to a
+`uid 1002` / `docker gid 108` one, and every one of them broke at once
+(<<8-2-android-sdk-install-skips-every-package,§8.2>> is the history).
 
 ____
-*Group changes need a new shell.* `usermod -aG` only affects processes started afterwards, so
-`docker ps` will still fail in the terminal `post-create.sh` ran in. Open a new one (the script
-says so when it happens).
+*Group changes need a new shell.* `usermod -aG` only affects processes started afterwards. VS Code
+terminals opened after the container started have the groups; one opened before does not.
 ____
 
 === `--device=/dev/kvm`
@@ -332,8 +330,8 @@ CLAUDE.md §4 requires that following this document literally gets you to a gree
 
 [,bash]
 ----
-# 1. In the container, provision the Android SDK (runs automatically as postCreateCommand;
-#    re-running it by hand is cheap and idempotent).
+# 1. In the container, check the toolchain and KVM, and warm up Gradle (runs automatically as
+#    postCreateCommand; nothing is installed -- the SDK is in the image).
 bash .devcontainer/post-create.sh
 
 # 2. Lint, static analysis, and the Tier 1 unit tests.
@@ -627,8 +625,8 @@ used to produce an AVD the emulator rejected with:
 Error: Missing system image for Google APIs x86_64 podsilo-test.
 ----
 
-The system image was installed all along. The cause is that the command-line tools live at
-`/opt/android-cmdline-tools/latest/bin`, *outside* `ANDROID_HOME=/opt/android-sdk`, and
+The system image was installed all along. The cause was that the old image kept the command-line
+tools at `/opt/android-cmdline-tools/latest/bin`, *outside* `ANDROID_HOME=/opt/android-sdk`, and
 `avdmanager` infers the SDK root from its own location rather than from `ANDROID_HOME` -- so it
 decided the root was `/opt` and wrote a path relative to that:
 
@@ -640,7 +638,10 @@ image.sysdir.1 = android-sdk/system-images/android-35/google_apis/x86_64/   # �
 The same misinference is visible in the warnings it prints (`Observed package id 'emulator' in
 inconsistent location '/opt/android-sdk/emulator' (Expected '/opt/emulator')`) -- related to
 <<8-5-sdkmanager-could-not-determine-sdk-root,§8.5>>. The script rewrites that one line after
-creating the AVD; nothing else was wrong.
+creating the AVD; nothing else was wrong. In the shared build image the tools sit inside the SDK
+(`$ANDROID_HOME/cmdline-tools/latest`), so `avdmanager` finds the right root and the rewrite has
+nothing left to match; it stays as a guard. The system image the script uses,
+`android-35;google_apis;x86_64`, comes from `.devcontainer/Dockerfile`.
 
 Tier 2 stays a convenience rather than the main workflow, per CLAUDE.md §4: it is minutes per run
 against seconds for Tier 1, so use it for what genuinely needs a device -- SAF, the Keystore cipher,
@@ -936,8 +937,8 @@ mirror".
 ____
 *Resolved on the current machine (2026-07-31)* by moving to a different PC/network. The state
 is now the mirror image of the original problem: `curl -4` returns 302 and `curl -6` fails, so
-everything works and the IPv6 steering in `post-create.sh` correctly does nothing. Kept because
-the diagnostic method below is what matters, not which family happened to be broken.
+everything works. Kept because the diagnostic method below is what matters, not which family
+happened to be broken.
 ____
 
 *Probe reachability; never infer it from a routing table.* An IPv4 default route can be present
@@ -958,10 +959,6 @@ Which hosts actually need IPv4:
 | yes
 | --
 
-| `downloads.claude.ai`
-| *no*
-| Claude Code cannot install (build with `--build-arg CLAUDE_CODE_VERSION=skip`)
-
 | `downloads.gradle-dn.com` (redirect target of `services.gradle.org`)
 | *no*
 | `./gradlew` cannot bootstrap
@@ -972,13 +969,19 @@ Which hosts actually need IPv4:
 |===
 
 The JVM tries IPv4 first and does _not_ fall back the way curl's happy-eyeballs does, which is why
-`sdkmanager` stalls rather than failing fast. `post-create.sh` probes and sets
-`_JAVA_OPTIONS=-Djava.net.preferIPv6Addresses=true` automatically when IPv4 is dead but IPv6 works.
-Gradle needs the same export.
+`sdkmanager` and Gradle stall rather than failing fast. On an IPv6-only network, export
+`_JAVA_OPTIONS=-Djava.net.preferIPv6Addresses=true` before running either. (`post-create.sh` used to
+probe and set it for its SDK install; the SDK is in the image now, so there is no install left to
+steer.)
 
 === 8.2 Android SDK install skips every package
 
-Symptom -- `post-create.sh` scrolls a licence, then:
+*History: this cannot happen any more.* The SDK is in the image, installed at image build time with
+the licences accepted, and owned by the group `toolchain`, which `builder` keeps after the UID
+rewrite (<<4-host-uidgid-portability,§4>>). Kept because the failure mode is worth recognising if an
+SDK ever lives in a volume again.
+
+Symptom -- the old `post-create.sh` scrolled a licence, then:
 
 ----
 Accept? (y/N): Skipping following packages as the license is not accepted:
@@ -997,44 +1000,46 @@ create `$ANDROID_HOME/licenses` -- and it does not say so. It prints _"All SDK p
 accepted"_ and exits *0* having written nothing. The install that follows then re-prompts on a
 closed stdin, reads EOF, takes the `N` default, and skips everything.
 
-`post-create.sh` now repairs the ownership before it starts and verifies the licence files exist
-afterwards, so this should be self-healing. To confirm by hand:
+To confirm the SDK is writable today:
 
 [,bash]
 ----
-ls -ld /opt/android-sdk        # should be owned by `id -u`:`id -g`
-ls /opt/android-sdk/licenses   # should be non-empty
+ls -ld /opt/android-sdk        # group toolchain, group-writable
+id -Gn                         # contains toolchain
 ----
 
 === 8.3 `docker ps` fails with a permission error
 
-The `docker` group inside the container doesn't match the GID owning the bind-mounted
-`/var/run/docker.sock`. `post-create.sh` aligns them automatically -- but *group changes only apply
-to new processes*, so open a fresh terminal after it runs. To check without one:
+builder is not yet in the group owning the bind-mounted `/var/run/docker.sock`. `sudo host-access`
+(postStartCommand) adds it, as group `docker-host` -- but *group changes only apply to new
+processes*, so a terminal opened before it ran still lacks the group. Open a fresh one, or check
+without one:
 
 [,bash]
 ----
-stat -c '%g' /var/run/docker.sock   # host's docker GID
-id -G                               # must contain it
-sg docker -c 'docker ps'            # test with the new group applied
+stat -c '%g' /var/run/docker.sock       # host's docker GID
+id -G                                   # must contain it
+sudo host-access                        # safe to re-run
+sg docker-host -c 'docker ps'           # test with the group applied
 ----
 
 === 8.4 `/dev/kvm` exists but isn't accessible
 
-Same class of problem as 8.3, handled the same way -- or `/etc/wsl.conf` isn't chowning the device on
-boot. `post-create.sh` distinguishes "not present" from "present but inaccessible" and prints the fix
-for each.
+Same class of problem as 8.3, handled the same way (`sudo host-access` adds builder to a group `kvm`
+with the device's GID) -- or `/etc/wsl.conf` isn't chowning the device on boot. `post-create.sh`
+distinguishes "not present" from "present but not yet accessible" and prints the fix for each.
 
 === 8.5 `sdkmanager: Could not determine SDK root`
 
-`sdkmanager` lives in `/opt/android-cmdline-tools` (part of the image) while the SDK lives in
-`$ANDROID_HOME` (a named volume), so the volume mount can never shadow it -- but it also means
-`sdkmanager` can never infer its root. *Every* invocation needs `--sdk_root="$ANDROID_HOME"`.
-`post-create.sh` wraps this in an `sdkm()` shell function.
+*History.* The old image kept `sdkmanager` in `/opt/android-cmdline-tools` while the SDK lived in a
+volume at `$ANDROID_HOME`, so `sdkmanager` could never infer its root and *every* invocation needed
+`--sdk_root="$ANDROID_HOME"`. In the shared image the command-line tools are inside the SDK
+(`$ANDROID_HOME/cmdline-tools/latest`), which is the layout they expect, so plain `sdkmanager` works.
 
-`avdmanager` has the same blind spot but *fails silently instead of loudly*: it writes an AVD whose
-`image.sysdir.1` is relative to `/opt`, and the emulator then reports a _missing system image_ that
-is in fact installed. `scripts/emulator-start.sh` fixes the line after creation -- see
+`avdmanager` had the same blind spot but *failed silently instead of loudly*: it wrote an AVD whose
+`image.sysdir.1` was relative to `/opt`, and the emulator then reported a _missing system image_
+that was in fact installed. `scripts/emulator-start.sh` still rewrites that line after creating an
+AVD; with the tools inside the SDK the line is already right and the rewrite matches nothing -- see
 <<tier-2headless-emulator-in-the-container-works,§6>>.
 
 === 8.6 ktlint and detekt disagree with each other
@@ -1590,34 +1595,38 @@ and re-grant afterwards.
 
 == 11. Version reference
 
-Verified inside the container on 2026-07-31.
+Verified inside the container on 2026-11-29. Everything down to cmdline-tools comes from the shared
+image (`ghcr.io/drehtuer/android-emulator`, https://github.com/drehtuer/BuildContainers[BuildContainers]);
+the rows marked _thin layer_ come from `.devcontainer/Dockerfile`. CI's `build` job runs the same
+image minus the emulator; its `lint` job runs the three linters from the same Ubuntu archive on an
+`ubuntu-26.04` runner.
 
 |===
 | Component | Version | Note
 
 | Base image
-| `ubuntu:24.04`
-| Distro packages only; no devcontainer features, no third-party apt repos
+| Ubuntu *26.04.1 LTS*
+| The shared image's base; it moves weekly by digest through Renovate (one PR for CI and the dev container)
 
 | JDK
-| OpenJDK *17.0.19* (Ubuntu)
-| *Deviates from CLAUDE.md §4*, which asks for Temurin -- Temurin needs a third-party apt repo, against the "generic container" constraint. Full JDK, not `-headless`: AGP crunches PNGs via `java.awt`.
+| OpenJDK *21.0.13.1* (Ubuntu)
+| Full JDK, not `-headless`: AGP crunches PNGs via `java.awt`. Moved from 17 on 2026-11-29, `decisions/0031`; bytecode target is 21 as well
 
 | Gradle
-| *9.6.1* (wrapper only)
+| *9.9.2* (wrapper only)
 | No system Gradle is installed, on purpose
 
 | AGP
-| 9.3.1
+| 9.5.2
 | AGP ≥ 9 has built-in Kotlin support -- applying `org.jetbrains.kotlin.android` is now a hard error
 
 | Kotlin
-| 2.4.10
+| 2.4.21
 |
 
 | KSP
-| 2.3.10
-| KSP2's decoupled line; no `2.4.10-x` build exists
+| 2.3.14
+| KSP2's decoupled line; no `2.4.x-y` build exists
 
 | `compileSdk` / `targetSdk`
 | *37.2* / *37*
@@ -1627,62 +1636,62 @@ at least 37.1; `targetSdk` takes no minor level and stays 37
 
 | Build tools
 | 37.0.0
-|
+| The image also has 36.0.0, for another app
 
 | Platform tools / adb
-| *37.0.1* / adb 1.0.41
+| *37.0.3* / adb 1.0.41
 | Match this on the Windows side for Tier 3
 
-| `gh` (GitHub CLI)
-| *2.97.0*
-| Upstream release tarball pinned via the `GH_VERSION` build arg, not apt -- noble only packages 2.45.0 (Feb 2024)
-
-| Python
-| *3.12.3* (Ubuntu)
-| Tooling only, never the app. `python3-yaml` for parsing; `python3-venv`/`pip` because noble enforces PEP 668, so anything beyond distro packages belongs in a venv
-
-| yamllint
-| *1.33.0* (Ubuntu)
-| Config: `.yamllint.yml`. Also a CI step
-
-| ShellCheck
-| *0.9.0* (Ubuntu)
-| Config: `.shellcheckrc`. Also a CI step
+| cmdline-tools
+| 23.0 (build 16111833)
+| Inside the SDK, at `$ANDROID_HOME/cmdline-tools/latest`
 
 | Emulator
-| 37.1.11
+| 37.3.10
 |
 
 | System image
-| `android-35;google_apis;x86_64`
-| API 35 while `compileSdk` is 37; the instrumented tests do not depend on 36+ behaviour
+| `android-35;google_apis;x86_64` (_thin layer_)
+| API 35 while `compileSdk` is 37; the instrumented tests do not depend on 36+ behaviour. The shared image's `android-37.0;google_atd;x86_64` is also there, untried (backlog)
 
-| cmdline-tools
-| build 13114758
-|
+| `gh` (GitHub CLI)
+| *2.106.0*
+| GitHub's apt repository, in the shared image
+
+| Python
+| *3.14.4* (Ubuntu, _thin layer_)
+| Tooling only, never the app. `python3-yaml` for parsing
+
+| yamllint
+| *1.37.1* (Ubuntu, _thin layer_)
+| Config: `.yamllint.yml`. Also a CI step
+
+| ShellCheck
+| *0.11.0* (Ubuntu, _thin layer_)
+| Config: `.shellcheckrc`. Also a CI step
 
 | opodsync
 | *0.5.3*
 | Upstream's version line is `0.x` -- there has never been a `1.x`
 
 | Asciidoctor
-| *2.0.20* (Ubuntu)
+| *2.0.26* (Ubuntu, _thin layer_)
 | Renderer and per-file linter for the `.adoc` files. Also a CI step
 
 | kramdoc
-| *2.1.1* (gem)
+| *2.1.1* (gem, _thin layer_)
 | Markdown -> AsciiDoc converter; used once, kept for the next conversion
 
 | Node.js
-| *18.19.1* (Ubuntu)
-| Present only for Antora. CI runs the same packages on Node 20
+| *26.13.1*
+| From the shared image (NodeSource). Present here only for Antora
 
 | Antora
-| *3.1.10* (npm, global)
+| *3.1.10* (npm, global, _thin layer_)
 | Builds the documentation site. Bundles Asciidoctor.js 2.x, which is what pins the next row
 
 | asciidoctor-kroki
-| *0.18.1* (npm, global)
+| *0.18.1* (npm, global, _thin layer_)
 | *Do not bump past 0.18.x.* 1.x needs Asciidoctor.js 3 and dies with `block.$!= is not a function`
 
 | Kroki
@@ -1690,9 +1699,10 @@ at least 37.1; `targetSdk` takes no minor level and stays 37
 | `kroki` + `kroki-mermaid`, self-hosted. Renders the 26 Mermaid diagrams at build time
 |===
 
-Persisted as named Docker volumes so rebuilds don't re-download gigabytes or re-authenticate: the
-Android SDK (`/opt/android-sdk`), `~/.gradle`, `~/.android`, Claude Code's config dir, and
-`~/.config/gh` (so `gh auth login` survives a rebuild).
+Persisted as named Docker volumes, shared with every other repository on the same images:
+`gradle-cache` (`~/.gradle`) and `android-user` (`~/.android`: AVDs, adb keys, the debug keystore).
+The SDK is in the image, not a volume. Claude Code is not in the container at all: it runs on the
+host and builds through it with `devcontainer exec` (<<2-quick-start,§2>>).
 
 '''
 

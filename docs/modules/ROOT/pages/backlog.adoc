@@ -48,6 +48,16 @@ ask first). The likely shape of a fix -- let the newest action per key win _befo
 it means handled, and protect an unsynced local row -- needs the author's ruling on what `UNPLAYED`
 should lose to.
 
+* *Tier 2 on the shared image's system image.* The shared `android-emulator` image carries
+`android-37.0;google_atd;x86_64`; `.devcontainer/Dockerfile` adds `android-35;google_apis;x86_64`
+on top (1.5 GB, downloaded again whenever the shared image's digest moves) because the device test
+set has only ever run on that one, and ATD images strip system apps such as DocumentsUI, which the
+SAF tests need. Worth a run of `./scripts/device-test.sh` on the ATD image
+(`AVD_NAME=podsilo-atd SYSTEM_IMAGE='system-images;android-37.0;google_atd;x86_64'
+./scripts/emulator-start.sh` -- a new AVD name, because the script reuses an existing one whatever
+image is asked for); if it
+passes, the extra layer can go. `decisions/0031`.
+
 * *Renovate's lock file maintenance is off.* `lockFileMaintenance` would open a PR that refreshes
 every `gradle.lockfile` to the newest transitive versions the catalog allows, which is how security
 fixes in transitives would arrive without a catalog change. It is off because a transitive moving

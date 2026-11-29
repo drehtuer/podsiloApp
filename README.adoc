@@ -84,7 +84,8 @@ hand-written ID3 frames, no bespoke retry logic.
 
 == Development
 
-Development happens in a Docker dev container (JDK 17 + Android SDK) on Windows/WSL2. Tests come in
+Development happens in a Docker dev container (JDK 21 + Android SDK, on the shared
+https://github.com/drehtuer/BuildContainers[build image] that CI uses too) on Windows/WSL2. Tests come in
 three tiers: JVM unit tests as the default and main workload, a headless emulator in the container
 for instrumented runs, and a real device -- over USB or wireless debugging -- driven from the container
 for everything a device has to answer for. Sync is tested against a disposable

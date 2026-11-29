@@ -63,11 +63,11 @@ RUN apt-get update \
  && gem install --no-document "kramdown-asciidoc:${KRAMDOWN_ASCIIDOC_VERSION}" \
  && npm install -g --ignore-scripts --no-fund --no-audit \
       "antora@${ANTORA_VERSION}" "asciidoctor-kroki@${ASCIIDOCTOR_KROKI_VERSION}" \
- && npm cache clean --force
-
-# Permissions in the same layer as the files, so the image is not stored twice;
-# group `toolchain` so builder keeps write access after the UID remap.
-RUN sdkmanager --install "${SYSTEM_IMAGE}" > /dev/null \
+ && npm cache clean --force \
+ # One RUN for all of it, so the permissions are set in the same layer as the
+ # files (a later chgrp would store the image twice); group `toolchain` so
+ # builder keeps write access after the UID remap.
+ && sdkmanager --install "${SYSTEM_IMAGE}" > /dev/null \
  && rm -rf /root/.android /tmp/* \
  && chgrp -R toolchain "${ANDROID_HOME}/system-images" \
  && chmod -R g+rwX "${ANDROID_HOME}/system-images"

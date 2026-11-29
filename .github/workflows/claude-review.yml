@@ -1,0 +1,55 @@
+---
+# Managed by ansible-github (claude_review). Changes made here are
+# overwritten by the next playbook run; change the template in
+# roles/github_repo/templates/ instead.
+name: Claude review
+
+"on":
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+    branches: ["main"]
+
+permissions: {}
+
+# A new push cancels the review of the previous one.
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # Skipped (not failed) for drafts, for PRs from forks (they get no
+    # secrets) and for bot PRs such as Renovate and Dependabot.
+    if: >-
+      !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      PR: ${{ github.repository }}/pull/${{ github.event.pull_request.number }}
+    steps:
+      - name: Check out
+        # yamllint disable-line rule:line-length
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Review
+        # yamllint disable-line rule:line-length
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        with:
+          # Billed to the Claude subscription of the token's owner.
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Comments are posted as github-actions[bot]; no GitHub App needed.
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          plugin_marketplaces: >-
+            https://github.com/anthropics/claude-plugins-official.git
+          plugins: code-review@claude-plugins-official
+          prompt: /code-review:code-review --comment ${{ env.PR }}
+          claude_args: >-
+            --allowedTools "mcp__github_inline_comment__create_inline_comment"

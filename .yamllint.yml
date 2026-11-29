@@ -3,9 +3,11 @@
 # yamllint configuration. `yamllint .` from the repository root is the whole
 # usage; the tool is in the dev container (.devcontainer/Dockerfile).
 #
-# There are five YAML files here — the CI workflow, dependabot.yml, the compose
-# file, detekt's config, and this one — and between them they carry the release
-# signing, the dependency policy and the static-analysis rules. A silently
+# The YAML files here — the workflows, the compose file, detekt's config, the
+# Antora playbook and component descriptor, and this one — carry between them
+# the release signing, the docs build and the static-analysis rules. (The
+# dependency policy is renovate.json5, which is JSON5, not YAML; Renovate
+# validates it and reports a broken one on its Dependency Dashboard.) A silently
 # malformed one fails at a moment where the error is attributed to something
 # else, which is the reason to lint them at all.
 #

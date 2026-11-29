@@ -412,15 +412,19 @@ result:
 ./gradlew resolveAndLockAll --write-locks
 ----
 
-If a Dependabot PR fails on a version "enforced by Dependency Locking", run the same command on its
-branch.
+Renovate's PRs (`renovate.json5`) are meant to do this for you: for a bump it runs the wrapper with
+`--update-locks <group>:<artifact>` across every subproject that has a lock file, and commits the
+changed lock files in the same PR. Not yet observed here (`decisions/0030`). If one fails on a version
+"enforced by Dependency Locking", run the command above on its branch and push. Renovate then treats
+the branch as edited by someone else and stops rebasing it, so merge it soon or close it and let
+Renovate open a fresh one.
 
 === YAML and shell linting
 
 `ktlintCheck` and `detekt` cover Kotlin, which leaves two languages in this repository that nothing
-was checking: *YAML* (the CI workflow, `dependabot.yml`, the compose file, detekt's own config) and
+was checking: *YAML* (the workflows, the compose file, detekt's own config, the Antora files) and
 *bash* (the five scripts under `.devcontainer/` and `scripts/`). Between them they carry the
-release signing, the dependency policy, the container provisioning and the device test runner, and
+release signing, the docs build, the container provisioning and the device test runner, and
 none of it has a test.
 
 Both tools are in the image, and both read a config from the repository root, so a local run and a CI

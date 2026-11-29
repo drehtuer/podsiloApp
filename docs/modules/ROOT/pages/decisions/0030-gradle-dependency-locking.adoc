@@ -43,3 +43,22 @@ would lock little or nothing, and whether it would close the finding is untested
 pinned by the catalog alone.
 * Lock files add about 3,600 generated lines to the repository, and a dependency bump can touch
 several of them.
+
+== Update 2026-11-29 -- Renovate instead of Dependabot
+
+The first consequence above was written about Dependabot, which no longer opens version updates here:
+`renovate.json5` replaced `.github/dependabot.yml` (journal, 2026-11-29). The decision itself is
+unchanged.
+
+* Renovate's Gradle manager knows `gradle.lockfile`. For each bump it runs the project's own wrapper
+with `--update-locks` for the bumped artifact, on the root project and every subproject, and commits
+the lock files it changed. That is the documented behaviour; *it has not been seen on this repository
+yet*, and it depends on the hosted Renovate app being allowed to execute the Gradle wrapper. If a bump
+arrives without its lock files, CI fails on that PR as before, and the remedy is the same command on
+its branch.
+* Renovate updates lock state with `dependencies`, which resolves graphs, not artifacts. That is the
+same distinction this decision draws for `resolveAndLockAll`, so the Android modules' ambiguous
+variant attributes should not get in its way. Untested.
+* Renovate can also refresh every lock file on a schedule (`lockFileMaintenance`), which would move
+transitive versions nobody named. It is left off: a transitive that moves without a catalog change is
+exactly what this decision set out to prevent. Noted in `backlog.adoc`.

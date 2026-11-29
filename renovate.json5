@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Renovate: routine dependency **version** updates, opened as PRs that CI has to
+// pass like any other. It replaced .github/dependabot.yml on 2026-11-29 (journal)
+// and carries the same policy over rule for rule. Dependabot *alerts* are a
+// repository setting, not this file, and Renovate reads them: a PR for a known
+// vulnerability is opened straight away, outside the schedule below. Nothing here
+// merges anything.
+//
+// Why it fits a project that pins deliberately (CLAUDE.md §3: "pin versions in
+// gradle/libs.versions.toml, no floating +"): a PR is a proposal, and the pin
+// stays a pin until the author takes it. The catalog remains the single place a
+// version is written.
+//
+// The Dependency Dashboard (an issue Renovate keeps up to date) lists everything
+// that is pending, rate-limited or disabled below, so "why has X not been bumped"
+// has an answer without reading this file.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended"],
+
+  // Monday morning, author's timezone: a week's bumps land together, before
+  // anything else is in flight, rather than trickling in mid-task. The window is
+  // six hours wide because the hosted Renovate app only runs every few hours; a
+  // narrower one can be missed entirely.
+  timezone: "Europe/Berlin",
+  schedule: ["* 0-5 * * 1"],
+
+  // Conventional Commits (CLAUDE.md §9): `chore(deps): update … to …` for the
+  // catalog, `chore(actions): …` for the workflows (rule below). Explicit, so
+  // neither auto-detection nor config:recommended's `fix(deps)` for runtime
+  // dependencies decides it — a version bump is not a bug fix.
+  semanticCommits: "enabled",
+  semanticCommitType: "chore",
+  semanticCommitScope: "deps",
+
+  // Five open PRs at a time, as before. Less than that and a week's backlog
+  // spills into the next; more and they start conflicting in the catalog.
+  prConcurrentLimit: 5,
+  prHourlyLimit: 0,
+  labels: ["dependencies"],
+
+  // NOT COVERED, deliberately:
+  //   - Docker (.devcontainer/Dockerfile: ubuntu:24.04, opodsync.Dockerfile:
+  //     php:8.3-apache, and the images in docker-compose.yml). Both bases are
+  //     rolling tags that already receive patches on `docker pull`, so the only
+  //     PR a bot could open is the major/minor jump — 24.04 -> 26.04 — which is
+  //     exactly the change the LTS pin exists to prevent. Dev-container images
+  //     also ship in nothing (dev-environment.adoc).
+  //   - Dev container features: devcontainer.json declares none, on purpose.
+  // Renovate detects all of these out of the box, so they are switched off by
+  // name rather than by omission.
+  dockerfile: { enabled: false },
+  "docker-compose": { enabled: false },
+  devcontainer: { enabled: false },
+
+  packageRules: [
+    // Generated and kept in sync by the ansible-github playbook, which reverts
+    // any edit made here — its action pins are bumped in that playbook's
+    // template instead.
+    {
+      matchFileNames: [".github/workflows/claude-review.yml"],
+      enabled: false,
+    },
+
+    // Gradle: the version catalog, the build scripts, the Gradle wrapper and the
+    // committed gradle.lockfile files (decisions/0030). A version bump is meant to
+    // rewrite the lock state of every module it touches in the same PR, by
+    // running the wrapper with --update-locks; if one arrives without, CI fails
+    // and dev-environment.adoc has the remedy.
+    //
+    // GROUPING IS THE POINT, NOT TIDINESS. Everything is pinned through a
+    // `version.ref` in the catalog, and several artifacts share one ref — okhttp
+    // and mockwebserver, every room artifact, both hilt compilers. Ungrouped, that
+    // is a handful of PRs all editing the same TOML key, each one making the
+    // others conflict. The groups below follow the ref families, so one family is
+    // one PR. Anything NOT matched gets its own PR by design: AGP, rssparser,
+    // jaudiotagger, coil, lucide, junit, robolectric, the wrapper. Each is a
+    // single-artifact decision with its own blast radius, and AGP has never been
+    // a quiet bump.
+    {
+      matchCategories: ["java"],
+      addLabels: ["java"],
+    },
+    {
+      // Room, DataStore, WorkManager, DocumentFile, Compose (via the BOM),
+      // Lifecycle, Navigation, androidx.hilt, the test runners — eleven refs that
+      // AndroidX releases in step and that break in step when they don't.
+      matchManagers: ["gradle"],
+      matchPackageNames: ["androidx**"],
+      groupName: "androidx",
+    },
+    {
+      // `org.jetbrains.kotlin*` covers kotlinx (coroutines, serialization) by
+      // prefix as well. KSP is versioned independently of Kotlin (2.3.x against
+      // Kotlin 2.4.x — the catalog header explains why), but it is the thing
+      // that breaks when Kotlin moves, so it is reviewed in the same PR.
+      matchManagers: ["gradle"],
+      matchPackageNames: ["org.jetbrains.kotlin**", "com.google.devtools.ksp**"],
+      groupName: "kotlin",
+    },
+    {
+      matchManagers: ["gradle"],
+      matchPackageNames: ["com.google.dagger**"],
+      groupName: "dagger-hilt",
+    },
+    {
+      // okhttp and mockwebserver share one ref, and okhttp is pinned *above*
+      // Retrofit's transitive version on purpose (catalog header) — reviewing
+      // the two together is what keeps that deliberate.
+      matchManagers: ["gradle"],
+      matchPackageNames: ["com.squareup.retrofit2**", "com.squareup.okhttp3**"],
+      groupName: "network",
+    },
+    {
+      matchManagers: ["gradle"],
+      matchPackageNames: ["io.gitlab.arturbosch.detekt**", "org.jlleitschuh.gradle.ktlint**"],
+      groupName: "static-analysis",
+    },
+
+    // GitHub Actions across ci.yml and docs.yml, and checkout is shared by both.
+    // One PR. GitHub's own are pinned to a major tag; the third-party ones
+    // (Gradle, SonarSource) to a commit SHA with the version in a trailing
+    // comment, which Renovate rewrites together.
+    {
+      matchManagers: ["github-actions"],
+      groupName: "actions",
+      semanticCommitScope: "actions",
+      addLabels: ["github_actions"],
+      prConcurrentLimit: 3,
+    },
+    {
+      // Only the `uses:` lines. Renovate also reads the versions *inside* the
+      // workflows — setup-java's `java-version: 17`, setup-node's `node-version`,
+      // the Kroki service images in docs.yml — and would propose JDK 25 and
+      // Node 26. Each of those mirrors the dev container on purpose ("Same images
+      // and pins as .devcontainer/docker-compose.yml", docs.yml), and the dev
+      // container is not covered (above), so the two move together, by hand.
+      matchManagers: ["github-actions"],
+      matchDepTypes: ["uses-with", "service", "container"],
+      enabled: false,
+    },
+  ],
+}

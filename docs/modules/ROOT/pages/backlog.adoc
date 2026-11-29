@@ -48,6 +48,12 @@ ask first). The likely shape of a fix -- let the newest action per key win _befo
 it means handled, and protect an unsynced local row -- needs the author's ruling on what `UNPLAYED`
 should lose to.
 
+* *Renovate's lock file maintenance is off.* `lockFileMaintenance` would open a PR that refreshes
+every `gradle.lockfile` to the newest transitive versions the catalog allows, which is how security
+fixes in transitives would arrive without a catalog change. It is off because a transitive moving
+without a catalog change is what `decisions/0030` set out to prevent. Worth revisiting if a
+vulnerability alert ever lands on a transitive that no catalog bump reaches.
+
 == Distribution readiness (audited 2026-08-04)
 
 Against https://developer.android.com/studio/publish[developer.android.com/studio/publish] and the

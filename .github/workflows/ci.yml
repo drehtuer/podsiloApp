@@ -100,8 +100,8 @@ jobs:
           # the dates — against a shallow clone every line reads as new.
           fetch-depth: 0
 
-      # Repository hygiene for the two languages Gradle cannot see: YAML (this
-      # workflow, dependabot.yml, the compose file, detekt's config) and bash (the
+      # Repository hygiene for the two languages Gradle cannot see: YAML (the
+      # workflows, the compose file, detekt's config) and bash (the
       # scripts under .devcontainer/ and scripts/, which have no tests at all).
       # Both run before the JDK is set up — neither needs it, and a config typo
       # should fail in seconds rather than after a full test run.
@@ -170,7 +170,7 @@ jobs:
       #
       # Adopted only once it was green everywhere. `lint` fails the build on
       # errors, not warnings, so `GradleDependency` telling us a newer Compose BOM
-      # exists stays Dependabot's business rather than becoming a red badge.
+      # exists stays Renovate's business rather than becoming a red badge.
       - name: Android lint
         run: ./gradlew lint
 

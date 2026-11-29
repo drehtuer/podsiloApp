@@ -49,9 +49,9 @@ ENV LANG=C.UTF-8 \
 # openjdk-17-jdk (not -headless): AGP crunches PNGs through java.awt/ImageIO.
 #
 # python3 is here for tooling around the build, never for the app: this image had
-# no scripting language beyond perl and awk, so checking a YAML file (there are
-# five: the CI workflow, dependabot.yml, the compose file, detekt's config and
-# .yamllint.yml itself) meant eyeballing indentation. python3-yaml parses them;
+# no scripting language beyond perl and awk, so checking a YAML file (the
+# workflows, the compose file, detekt's config, the Antora files and .yamllint.yml
+# itself) meant eyeballing indentation. python3-yaml parses them;
 # yamllint is the ready-made check, configured by .yamllint.yml at the root.
 #
 # shellcheck for the other unlinted language in this repository: five bash

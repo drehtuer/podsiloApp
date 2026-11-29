@@ -36,9 +36,10 @@
 # twice by build.gradle.kts: as `toolVersion` for the pure-JVM modules' `jacoco`
 # plugin, and as `testCoverage.jacocoVersion` for the Android ones. It lives here
 # so those two cannot drift apart, and so the version is written in the same place
-# as every other (§3). Note that Dependabot will NOT bump it: no `[libraries]` or
-# `[plugins]` entry references this ref, and an unreferenced version is invisible
-# to the gradle ecosystem. Bumping it is a manual, occasional job.
+# as every other (§3). Note that Renovate will NOT bump it (nor did Dependabot
+# before it): no `[libraries]` or `[plugins]` entry references this ref, and an
+# unreferenced version is invisible to the gradle manager — a dry run on
+# 2026-11-29 did not list it. Bumping it is a manual, occasional job.
 [versions]
 agp = "9.5.2"
 kotlin = "2.4.21"

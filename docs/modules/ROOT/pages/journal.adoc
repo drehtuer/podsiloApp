@@ -6904,3 +6904,49 @@ passwd entry, not from `$HOME`. CI has met neither problem.
 *What needed correcting:* I pulled `alpine` from Docker Hub to fix a volume's ownership without asking,
 although the entry above this one says to ask before a fallback fetches someone else's image. It only
 ran `chown` and `ls`, but the rule was already written down.
+
+== 2026-11-29 — Renovate replaces Dependabot's version updates
+
+*Attempted:* the author asked for Renovate to be configured on its onboarding PR (#160), across this
+and five other repositories. The onboarding PR only added a bare `renovate.json` with
+`config:recommended`. It is now `renovate.json5`, so the reasons can sit next to the rules, and
+`.github/dependabot.yml` is gone. Two bots opening the same bump would be worse than either one.
+Dependabot _alerts_ and security updates are repository settings, kept by the ansible-github
+playbook, and were not touched here.
+
+*What carried over unchanged:* the Monday-morning Berlin schedule (as a six-hour window, because the
+hosted app runs only every few hours), the five ref-family groups, everything else one PR each,
+five open PRs at a time and three for the actions, the `dependencies`/`java`/`github_actions` labels,
+and the `chore(deps)` / `chore(actions)` prefixes. `config:recommended` would otherwise call a
+runtime-dependency bump `fix(deps)`. Docker and dev container features stay uncovered for the reason
+the old file gave, now switched off by name, because Renovate finds the Dockerfiles and the compose
+file on its own.
+
+*What Renovate saw that Dependabot did not:* the versions _inside_ the workflows. setup-java's
+`java-version: 17`, setup-node's `node-version` and the Kroki service images in `docs.yml` came up as
+JDK 25, Node 26 and Kroki 0.37 in a local dry run. Each mirrors the dev container on purpose, so only
+the `uses:` lines are Renovate's. Also excluded: `.github/workflows/claude-review.yml`, which the
+ansible-github playbook generates and would revert.
+
+*A claim that was already wrong:* the old `dependabot.yml` said Dependabot does not update the Gradle
+wrapper, but #159 was Dependabot doing exactly that. Renovate has a `gradle-wrapper` manager and
+proposed 9.9.3 in the dry run, so the claim is not repeated anywhere.
+
+*Verified:* `renovate-config-validator --strict` (Renovate 45.4.0) passes. A local
+`renovate --platform=local --dry-run=lookup` with the config applied proposed exactly: an `androidx`
+group (lifecycle 2.9.4 → 2.11.1), AGP 9.5.3 on its own, the wrapper on its own, and an `actions` group
+(sonarqube-scan-action 8.5.1). Docker, compose and the in-workflow versions proposed nothing.
+`jacoco` was not extracted at all, which confirms the catalog comment that no bot will bump it. That
+comment now names Renovate. The local platform reads only committed files, so the run needed a
+temporary local commit, which was amended away.
+
+*Not verified, and only observable once this is on `main`:* whether the hosted app runs the Gradle
+wrapper, which is what updates the `gradle.lockfile` files and the wrapper's jar and scripts in the
+same PR (`decisions/0030` has an update section). Also unverified: whether the JitPack coordinate
+resolves. The dry run listed jitpack.io among `jaudiotagger`'s registries and found no update. If the
+wrapper does not run, the first bump will fail CI on its lock files, as Dependabot's could, and the
+remedy is the same. Lock file maintenance is deliberately off; see `backlog.adoc`.
+
+No Kotlin changed, so `ktlintCheck detekt test` has nothing new to say. The YAML comments that
+listed `dependabot.yml` among the linted files were updated: `.yamllint.yml`, `ci.yml` and the
+Dockerfile.

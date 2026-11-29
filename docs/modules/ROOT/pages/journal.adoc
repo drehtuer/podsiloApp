@@ -6991,6 +6991,12 @@ off.
 repository's path on the host, which is not mounted, so `git ls-files` returns nothing --
 `shellcheck` and `asciidoctor` then "pass" on zero files -- and `versionCode` (`git rev-list`)
 cannot be computed. A normal clone is unaffected; the tests below ran in one.
+* *CodeQL's default setup failed on the PR*, the one build not in the image: it runs Gradle on a
+plain runner and set `JAVA_HOME` to JDK 17 there -- _"The Gradle daemon is running on Java 17, but
+the project is compiled for Java 21"_. `gradle/gradle-daemon-jvm.properties` (`toolchainVersion=21`)
+makes Gradle start its daemon on the runner's JDK 21 instead; in the image the running JDK already
+matches. Moving CodeQL into the container would mean replacing the default setup, a repository
+setting, with a workflow -- not done here.
 * *`post-create.sh` failed once on first start*, at `sdkmanager --list_installed`, and passed on
 every re-run. A fresh `~/.android` volume did not reproduce it, so the likely cause is other
 containers using the shared `android-user` volume at the same moment (sdkmanager keeps its own CLI

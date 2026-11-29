@@ -64,4 +64,9 @@ the image owns the SDK through the group `toolchain`, and `sudo host-access` joi
 largest part is the 1.5 GB system image, downloaded again on each rebuild.
 * Claude Code is no longer in the container. It runs on the host and builds through the container
 with `devcontainer exec`.
+* `gradle/gradle-daemon-jvm.properties` asks for a Java 21 daemon, so Gradle starts on a JDK 21
+whatever `JAVA_HOME` says. It exists for the one build that is not in the image: CodeQL's default
+setup builds on a plain runner, picks `JAVA_HOME=17` there, and failed with _"The Gradle daemon is
+running on Java 17, but the project is compiled for Java 21"_. The runner has a JDK 21 as well;
+the criteria make Gradle use it. No download URLs are given, so Gradle never fetches a JDK.
 * CLAUDE.md §4's "JDK 17" is superseded by this record.

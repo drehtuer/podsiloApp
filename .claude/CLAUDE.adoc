@@ -237,8 +237,9 @@ uses as well. Superseded the original "JDK 17 (Temurin)" on 2026-11-29: `decisio
 the wrapper.
 * `git`, `curl`, `unzip`, `ca-certificates`, `ripgrep`.
 * Persist `~/.gradle` and `~/.android` as named Docker volumes so rebuilds don't re-download
-gigabytes. Since `decisions/0031` the SDK is in the image, and the volumes (`gradle-cache`,
-`android-user`) are shared with the other repositories on the same image.
+gigabytes. Since `decisions/0031` the SDK is in the image. `~/.gradle` is this repository's own volume
+(`podsilo-gradle`): Gradle's lock handoff does not cross containers, so a shared one blocks
+parallel builds. `android-user` is shared with the other repositories on the same image.
 
 === Host environment: Windows + WSL2 + Docker
 

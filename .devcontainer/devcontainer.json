@@ -23,10 +23,12 @@
   // start (updateRemoteUserUID), so files in the workspace stay yours.
   "remoteUser": "builder",
   "mounts": [
-    // Shared with every other repository on the shared build images: one Gradle
-    // cache and one ~/.android (AVDs, adb keys, the debug keystore) for all of
-    // them, instead of a copy per repository. The Android SDK is in the image.
-    "source=gradle-cache,target=/home/builder/.gradle,type=volume",
+    // ~/.gradle is this repository's own volume. Gradle's lock handoff does not
+    // cross containers, so a Gradle cache shared with another devcontainer
+    // blocks parallel builds. ~/.android (AVDs, adb keys, the debug keystore) is
+    // shared with every other repository on the shared build images. The
+    // Android SDK is in the image.
+    "source=podsilo-gradle,target=/home/builder/.gradle,type=volume",
     "source=android-user,target=/home/builder/.android,type=volume",
     // Commit identity inside the container. Read-only — nothing in here should be
     // rewriting the host's git config. Requires ~/.gitconfig to exist on the host:

@@ -292,8 +292,11 @@ those GIDs and adds builder to them. It never changes the device or the socket -
 bind mount, so that would change it on the host too. It is builder's only sudo rule: anything else
 the container needs belongs in `.devcontainer/Dockerfile`.
 
-The two shared volumes, `gradle-cache` (`~/.gradle`) and `android-user` (`~/.android`: AVDs, adb
-keys), are the same for every repository on the shared images, and start out owned by builder.
+The volumes start out owned by builder. `android-user` (`~/.android`: AVDs, adb keys) is the same
+for every repository on the shared images. `podsilo-gradle` (`~/.gradle`) is this repository's own:
+Gradle releases a cache lock only when the holder hears a request over UDP on localhost, and each
+container has its own localhost, so a Gradle home shared with another devcontainer makes parallel
+builds wait and fail with "Timeout waiting to lock". Until 2026-11 it was the shared `gradle-cache`.
 
 This replaced four host-specific build args (`USER_UID`, `USER_GID`, `KVM_GID`, `DOCKER_GID`) and a
 runtime repair in `post-create.sh` that re-chowned the volumes and realigned the groups. That repair
@@ -1699,8 +1702,9 @@ at least 37.1; `targetSdk` takes no minor level and stays 37
 | `kroki` + `kroki-mermaid`, self-hosted. Renders the 26 Mermaid diagrams at build time
 |===
 
-Persisted as named Docker volumes, shared with every other repository on the same images:
-`gradle-cache` (`~/.gradle`) and `android-user` (`~/.android`: AVDs, adb keys, the debug keystore).
+Persisted as named Docker volumes: `podsilo-gradle` (`~/.gradle`, this repository's own) and
+`android-user` (`~/.android`: AVDs, adb keys, the debug keystore, shared with every other
+repository on the same images).
 The SDK is in the image, not a volume. Claude Code is not in the container at all: it runs on the
 host and builds through it with `devcontainer exec` (<<2-quick-start,§2>>).
 

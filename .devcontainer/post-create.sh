@@ -78,7 +78,7 @@ if [[ -x ./gradlew ]]; then
     echo "  services.gradle.org redirects to downloads.gradle-dn.com, which has no"
     echo "  AAAA record, so the distribution zip is unreachable over IPv6."
     echo "  Maven Central and dl.google.com are dual-stack, so once the wrapper's"
-    echo "  distribution is cached in ~/.gradle (the shared gradle-cache volume),"
+    echo "  distribution is cached in ~/.gradle (the podsilo-gradle volume),"
     echo "  builds work again. Re-run ./gradlew from a network with IPv4."
   fi
 fi

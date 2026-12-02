@@ -447,6 +447,13 @@ run reach the same verdict:
 | `git ls-files -z '*.adoc' \\| xargs -0 -r asciidoctor --failure-level=WARN -o /dev/null`
 |===
 
+Beside them, https://prek.j178.dev/[prek] runs the repository hygiene hooks in
+`.pre-commit-config.yaml` -- whitespace, merge markers, private keys, executable bits, and
+YAML/JSON/TOML/XML syntax -- in `.github/workflows/prek.yml`. It is not in the image: install it on
+the host (`uv tool install prek`), then `prek run --all-files` reproduces the job and `prek install`
+makes it the git hook. The Room schemas under `core/database/schemas/` are exempt from the final-newline
+fix, because Room rewrites them without one.
+
 [CAUTION]
 ====
 *Green asciidoctor does not mean the site will build.* The two run different engines with different

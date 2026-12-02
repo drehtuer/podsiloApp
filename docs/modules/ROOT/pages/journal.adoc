@@ -7019,3 +7019,22 @@ the host user.
 and were not run; `emulator -accel-check` reports KVM usable, and an AVD created from the API 35
 image gets the right `image.sysdir.1` without the script's rewrite), and whether it would pass on
 the shared image's ATD image (backlog). The opodsync integration test was not run either.
+
+== 2026-12-02 — Repository hygiene checks with prek
+
+*Attempted:* the same baseline of https://prek.j178.dev/[prek] built-in hooks in every one of the
+author's repositories: whitespace and line endings, merge-conflict markers, case conflicts,
+Windows-illegal names, broken symlinks, newly added files over 1 MB, private keys, shebangs against
+executable bits, and YAML, JSON, JSON5, TOML and XML syntax. `.pre-commit-config.yaml` holds them,
+`.github/workflows/prek.yml` runs them on every pull request and on `main` (actions pinned by SHA,
+prek pinned to 0.6.0), and `prek install` makes them the local git hook.
+
+*What the first run found:* 40 SVGs under `assets/` without a final newline, fixed here; the Room
+schemas under `core/database/schemas/` without one too, which are exempt instead, since Room
+rewrites them on every build; `.devcontainer/opodsync-entrypoint.sh` not executable in git (its
+Dockerfile `chmod`s it, so nothing changed at runtime); and `devcontainer.json`, which `check-json`
+rejects for its comments and `check-jsonc` now checks.
+
+*Not verified:* prek is not in the dev container image, so the hook has only run on the host.
+`no-commit-to-branch` is skipped in CI, where the job also runs on pushes to `main`. No Kotlin
+changed, so `ktlintCheck detekt test` has nothing new to say.

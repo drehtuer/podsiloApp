@@ -1,0 +1,42 @@
+---
+# Repository hygiene checks, run by prek (https://prek.j178.dev).
+#
+# `repo: builtin` hooks are prek's own implementations: nothing to download
+# and nothing to pin. `prek install` sets up the git hook; CI runs the same
+# config in .github/workflows/prek.yml (`prek run --all-files` reproduces it).
+repos:
+  - repo: builtin
+    hooks:
+      # Whitespace and line endings.
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+        exclude: /schemas/.+\.json$  # Room writes these without a final newline
+      - id: mixed-line-ending
+
+      # Files that break checkouts, merges or Windows clones.
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-illegal-windows-names
+      - id: check-symlinks
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+
+      # Secrets and scripts.
+      - id: detect-private-key
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+
+      # Syntax of data files.
+      - id: check-yaml
+      - id: check-json
+        exclude: ^\.(devcontainer|vscode)/.*\.json$
+      - id: check-jsonc
+        files: ^\.(devcontainer|vscode)/.*\.json$
+      - id: check-json5
+      - id: check-toml
+      - id: check-xml
+
+      # Changes go through a pull request. CI skips this one: it also runs on
+      # pushes to main, where it would always fail.
+      - id: no-commit-to-branch

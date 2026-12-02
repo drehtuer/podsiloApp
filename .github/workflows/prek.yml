@@ -1,0 +1,35 @@
+name: prek
+
+# Runs the hooks in .pre-commit-config.yaml over every file: whitespace and
+# line endings, merge-conflict markers, private keys, executable bits, and the
+# syntax of YAML, JSON, TOML and XML. The same config is the local git hook
+# (`prek install`), so a red job reproduces with `prek run --all-files`.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: prek-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  prek:
+    name: prek
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2  # v3.1.2
+        with:
+          prek-version: 0.6.0
+        env:
+          # no-commit-to-branch guards local commits to main; this job also
+          # runs on pushes to main, where it would always fail.
+          SKIP: no-commit-to-branch

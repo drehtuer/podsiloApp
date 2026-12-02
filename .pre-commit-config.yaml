@@ -33,6 +33,8 @@ repos:
         exclude: ^\.(devcontainer|vscode)/.*\.json$
       - id: check-jsonc
         files: ^\.(devcontainer|vscode)/.*\.json$
+        types: [json]  # prek tags these files json, not jsonc
+        args: [--allow-trailing-commas]
       - id: check-json5
       - id: check-toml
       - id: check-xml

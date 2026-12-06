@@ -1,0 +1,71 @@
+---
+# Managed by ansible-github (docs_check). Changes made here are overwritten
+# by the next playbook run; change the template in roles/github_repo/templates/
+# instead.
+name: docs-check
+
+# Checks what the documentation and the requirements are written in:
+# - every AsciiDoc file it is given renders without a warning (asciidoctor),
+# - the OpenSpec specs and changes under openspec/ are valid, if there are any.
+# Runs in the BuildContainers docs image, which has both tools; the same
+# commands reproduce a failure there. A site build (Antora) stays the repo's
+# own workflow.
+"on":
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: docs-check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  docs-check:
+    name: docs-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      # yamllint disable-line rule:line-length
+      image: ghcr.io/drehtuer/docs:latest@sha256:4a8c53d42342e4371d7a1305f4759341ad84d59d36bcab0edd8a453867f01dad
+    # A container job runs steps with sh unless told otherwise; the steps
+    # below are bash.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Rendered on their own, so files that only work inside a site (Antora
+      # pages with their attributes and xrefs) are not given here.
+      - name: AsciiDoc renders without warnings
+        env:
+          PATHSPECS: ":(glob)*.adoc"
+        run: |
+          set -euo pipefail
+          read -r -a pathspecs <<< "${PATHSPECS}"
+          # Through a file, not < <(...): set -e doesn't see a failure in a
+          # process substitution, and a failing git would pass as "no files".
+          git ls-files -- "${pathspecs[@]}" > "${RUNNER_TEMP}/asciidoc-files"
+          mapfile -t files < "${RUNNER_TEMP}/asciidoc-files"
+          echo "Pathspecs: ${PATHSPECS}; files: ${files[*]:-none}"
+          for f in "${files[@]}"; do
+            echo "::group::${f}"
+            asciidoctor --failure-level WARN --safe-mode safe --out-file /dev/null "${f}"
+            echo "::endgroup::"
+          done
+
+      - name: OpenSpec is valid
+        run: |
+          set -euo pipefail
+          if [[ ! -d openspec ]]; then
+            echo "No openspec/ directory."
+            exit 0
+          fi
+          openspec --version
+          openspec validate --all --strict --no-interactive

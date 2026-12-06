@@ -1,0 +1,85 @@
+---
+# Managed by ansible-github (betterleaks). Changes made here are overwritten
+# by the next playbook run; change the template in roles/github_repo/templates/
+# instead.
+name: betterleaks
+
+# Scans for committed secrets with Betterleaks
+# (https://github.com/betterleaks/betterleaks), the successor of gitleaks.
+# A pull request is scanned commit by commit, a push to main for the commits
+# it adds, so a finding blames the change that brought it. A manual run
+# scans the whole history. Findings are redacted in the log.
+#
+# Configured by the repository: .betterleaks.toml (or .gitleaks.toml) for
+# rules and allowlists, .betterleaksignore (or .gitleaksignore) for the
+# fingerprints of accepted findings, `betterleaks:allow` on a line. Reproduce
+# with `betterleaks git . --redact -v` (in the BuildContainers images).
+"on":
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: betterleaks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  betterleaks:
+    name: betterleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The commits to scan, not just the last one.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The release's own checksum file, so a corrupted or swapped download
+      # fails the job.
+      - name: Install betterleaks
+        env:
+          BETTERLEAKS_VERSION: 1.10.1
+        run: |
+          set -euo pipefail
+          base="https://github.com/betterleaks/betterleaks/releases/download/v${BETTERLEAKS_VERSION}"
+          f="betterleaks_${BETTERLEAKS_VERSION}_linux_x64.tar.gz"
+          cd "${RUNNER_TEMP}"
+          curl --proto '=https' -fsSL -o "${f}" "${base}/${f}"
+          sum="$(curl --proto '=https' -fsSL "${base}/checksums.txt" | awk -v f="${f}" '$2 == f { print $1 }')"
+          test -n "${sum}"
+          echo "${sum}  ${f}" | sha256sum --check --quiet -
+          mkdir -p bin
+          tar -xzf "${f}" -C bin betterleaks
+          echo "${RUNNER_TEMP}/bin" >> "${GITHUB_PATH}"
+
+      - name: Scan
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          betterleaks version
+          case "${EVENT}" in
+            pull_request) range="${PR_BASE}..${PR_HEAD}" ;;
+            # A new branch has no "before" (all zeros): scan its history.
+            push) if [[ "${PUSH_BEFORE}" =~ ^0+$ ]]; then range="${PUSH_AFTER}"
+                  else range="${PUSH_BEFORE}..${PUSH_AFTER}"; fi ;;
+            *) range="--all" ;;
+          esac
+          # The repository's own config is loaded only when named: betterleaks
+          # does not pick it up from the target on its own.
+          config=()
+          for c in .betterleaks.toml .gitleaks.toml; do
+            if [[ -f "${c}" ]]; then config=(--config "${c}"); break; fi
+          done
+          echo "Scanning ${range}"
+          betterleaks git . "${config[@]}" --no-banner --redact --verbose \
+            --log-opts="${range}"

@@ -17,7 +17,19 @@
 // has an answer without reading this file.
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
-  extends: ["config:recommended"],
+  extends: [
+    "config:recommended",
+    // Actions are referenced by commit SHA with the release as a comment,
+    // which zizmor requires (.pre-commit-config.yaml). Renovate pins any
+    // action added by tag and moves SHA and comment together.
+    "helpers:pinGitHubActionDigests",
+  ],
+
+  // Off by default in Renovate. Updates the remote hooks in
+  // .pre-commit-config.yaml (actionlint, zizmor); the builtin ones need none.
+  "pre-commit": {
+    enabled: true,
+  },
 
   // Monday morning, author's timezone: a week's bumps land together, before
   // anything else is in flight, rather than trickling in mid-task. The window is
@@ -119,9 +131,8 @@
     },
 
     // GitHub Actions across ci.yml and docs.yml, and checkout is shared by both.
-    // One PR. GitHub's own are pinned to a major tag; the third-party ones
-    // (Gradle, SonarSource) to a commit SHA with the version in a trailing
-    // comment, which Renovate rewrites together.
+    // One PR. Every action is pinned to a commit SHA with the version in a
+    // trailing comment, which Renovate rewrites together.
     {
       matchManagers: ["github-actions"],
       groupName: "actions",

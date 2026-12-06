@@ -58,6 +58,12 @@ SAF tests need. Worth a run of `./scripts/device-test.sh` on the ATD image
 image is asked for); if it
 passes, the extra layer can go. `decisions/0031`.
 
+* *Lock the docs toolchain's npm dependencies.* `docs.yml` and `.devcontainer/Dockerfile` install
+`antora` and `asciidoctor-kroki` with `npm install -g` at exact versions, but their own dependencies
+float, which is what zizmor's `adhoc-packages` points at (suppressed in `docs.yml` with a pointer
+here). A `package.json` plus `package-lock.json` and `npm ci`, in both places at once so the two
+stay the same claim, would close it; Renovate's npm manager would then move the lock (2026-12-06).
+
 * *Renovate's lock file maintenance is off.* `lockFileMaintenance` would open a PR that refreshes
 every `gradle.lockfile` to the newest transitive versions the catalog allows, which is how security
 fixes in transitives would arrive without a catalog change. It is off because a transitive moving

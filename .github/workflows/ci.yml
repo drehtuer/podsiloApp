@@ -90,7 +90,9 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       # The linters read files, not history: a shallow clone is enough.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
       # Repository hygiene for the two languages Gradle cannot see: YAML (the
       # workflows, the compose file, detekt's config) and bash (the
@@ -151,7 +153,7 @@ jobs:
       # (~/.m2); they are not cached here, so nothing else needs moving.
       GRADLE_USER_HOME: /home/builder/.gradle
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # versionCode is `git rev-list --count HEAD` (app/build.gradle.kts). The
           # default shallow clone would make every build number 1. SonarQube
@@ -159,9 +161,17 @@ jobs:
           # to a commit and an author, and works out what "new code" means from
           # the dates — against a shallow clone every line reads as new.
           fetch-depth: 0
+          persist-credentials: false
 
+      # No Gradle cache on a tag. Caches are shared between runs, and a tag run
+      # builds the APKs attached to an immutable release, so it starts from
+      # nothing rather than from an entry another run wrote. Branch and pull
+      # request runs keep the cache; their output is only ever a short-lived
+      # workflow artifact.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1
+        with:
+          cache-disabled: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
 
       - name: ktlint
         run: ./gradlew ktlintCheck
@@ -317,7 +327,7 @@ jobs:
       # by every build — so if it is not kept alongside the APK it is shipped
       # with, it is gone.
       - name: Upload APK build artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: podsilo-apks
           path: |
@@ -359,8 +369,8 @@ jobs:
           # `apksigner verify`, NOT a grep for META-INF/*.RSA. That file is produced by v1 (JAR)
           # signing, which is off here — a correctly v2/v3-signed APK contains no such entry, so the
           # obvious check rejects exactly the APKs it is meant to pass. Caught by building one.
-          release_apk="$(ls app/build/outputs/apk/release/podsilo-*.apk 2>/dev/null | head -1)"
-          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          release_apk="$(find app/build/outputs/apk/release -maxdepth 1 -name 'podsilo-*.apk' 2>/dev/null | head -1)"
+          apksigner="$(find "$ANDROID_HOME"/build-tools -mindepth 2 -maxdepth 2 -name apksigner | sort -V | tail -1)"
           if [ -n "$release_apk" ] && "$apksigner" verify "$release_apk" >/dev/null 2>&1; then
               gh release upload "$TAG" "$release_apk" --clobber
               # Gzipped: it is ~50 MB of text, and it has to outlive the 7-day

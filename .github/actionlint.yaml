@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Configuration for actionlint, which prek runs on the workflows
+# (.pre-commit-config.yaml).
+#
+# ubuntu-26.04 is a GitHub-hosted runner
+# (https://github.com/actions/runner-images), newer than actionlint 1.7.12,
+# which therefore takes it for an unknown self-hosted label. Listing it here is
+# the documented way to accept it. Drop this file once an actionlint release
+# knows the label.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

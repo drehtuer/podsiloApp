@@ -200,9 +200,11 @@ jobs:
       # the declaration not been in a module lint could not see (core/download's
       # build.gradle.kts explains the one suppression this repository has).
       #
-      # Adopted only once it was green everywhere. `lint` fails the build on
-      # errors, not warnings, so `GradleDependency` telling us a newer Compose BOM
-      # exists stays Renovate's business rather than becoming a red badge.
+      # Adopted only once it was green everywhere. Warnings fail it too
+      # (`warningsAsErrors`, root build.gradle.kts; the findings from before that
+      # are in app/lint-baseline.xml). The checks that only report a newer
+      # version are disabled there, so a newer Compose BOM stays Renovate's
+      # business rather than becoming a red badge.
       - name: Android lint
         run: ./gradlew lint
 

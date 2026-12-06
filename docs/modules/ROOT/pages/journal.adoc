@@ -7071,3 +7071,31 @@ online audits; `rhysd/actionlint:1.7.12` (with shellcheck, as the CI runner has 
 *Not verified:* no workflow has run with these changes. The tag path -- a cold Gradle build and the
 rewritten `find` lines in the release step -- is only checked by the linters and by reading it; the
 next tag is its test. No Kotlin changed, so `ktlintCheck detekt test` has nothing new to say.
+
+== 2026-12-06 — Android lint: warnings as errors, and a baseline
+
+*Attempted:* one static-analysis baseline across the author's six Android apps, with this
+repository as the reference for ktlint (ktlint-gradle 14.2.0), detekt 1.23.8 and coverage. The one
+thing this repository lacked was the Android lint half: lint ran in CI, but only errors failed it.
+The root `build.gradle.kts` now gives every Android module the same lint settings
+(`configureAndroidLint`): `abortOnError`, `warningsAsErrors`, and `checkDependencies` on `:app`. The
+three checks that only ask whether a newer version exists (`NewerVersionAvailable`,
+`GradleDependency`, `AndroidGradlePluginVersion`) are disabled, as in dInfinityApp and
+NextGalleryApp, because with warnings as errors they would fail a build that changed nothing.
+
+*What the first run found:* exactly one warning, `ObsoleteSdkInt` on `app/src/main/res/mipmap-anydpi-v26`
+(minSdk is 33). It is recorded in `app/lint-baseline.xml` rather than fixed, since moving launcher-icon
+resources is a change to check on a device. Only modules with findings get a baseline file;
+`configureAndroidLint` sets the baseline only where the file exists, so that the seven clean
+modules stay held to every rule.
+
+*What went wrong:* after deleting the empty baselines lint created for the clean modules, the next
+run recreated them and failed ("Aborting build since new baseline file was created"). The
+`generate*LintModel` tasks stayed `UP-TO-DATE` although the baseline was no longer configured: the
+model in `build/intermediates/lint_model` still named it. Deleting `build/intermediates/lint*` fixed
+it; a clean checkout (CI) never sees this.
+
+*Verified* in `ghcr.io/drehtuer/android`: `./gradlew ktlintCheck detekt lint` passes ("1 error
+filtered by baseline" in `:app`, no findings anywhere else), and `./gradlew test` passes: 931 tests,
+0 failures, 3 skipped (the opodsync integration tests). *Not verified:* the device test set was not
+run; nothing outside the lint configuration changed.

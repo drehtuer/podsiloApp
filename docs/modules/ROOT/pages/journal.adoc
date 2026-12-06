@@ -7038,3 +7038,36 @@ rejects for its comments and `check-jsonc` now checks.
 *Not verified:* prek is not in the dev container image, so the hook has only run on the host.
 `no-commit-to-branch` is skipped in CI, where the job also runs on pushes to `main`. No Kotlin
 changed, so `ktlintCheck detekt test` has nothing new to say.
+
+== 2026-12-06 — actionlint and zizmor over the workflows
+
+*Attempted:* two more prek hooks in every one of the author's app repositories, pinned by commit with
+Renovate's `# frozen:` comment: actionlint (workflow syntax, expressions, the shell in `run:` blocks)
+and zizmor (workflow security). `renovate.json5` turns on Renovate's `pre-commit` manager, which is
+off by default and is what moves those two pins, and extends `helpers:pinGitHubActionDigests`.
+
+*What zizmor found, and what was done:*
+
+* `unpinned-uses` (7): `actions/checkout`, `upload-artifact`, `setup-node`, `upload-pages-artifact`
+and `deploy-pages` were on major tags. Each is now the SHA its tag pointed at that day, with the
+exact release in the comment -- `v7` was v7.0.1, and so on; nothing was upgraded. The Renovate
+comment that said GitHub's own actions stay on tags is corrected.
+* `cache-poisoning` (1): `ci.yml` builds the release APKs on a tag push with the Gradle cache on.
+`setup-gradle` now gets `cache-disabled` on tag pushes only, so a release starts from nothing while
+branch and pull request runs keep the cache.
+* `artipacked` (help level, 3): the checkouts in `docs.yml` and `ci.yml` without
+`persist-credentials: false` have it now; nothing in either job pushes with git.
+* `adhoc-packages` (help level, 1): the `npm install -g` of Antora in `docs.yml`. *Suppressed*, with
+the reason beside it: the two packages are exact pins mirrored in `.devcontainer/Dockerfile`, and
+locking their dependencies means changing both places at once -- noted in `backlog.adoc`.
+
+*What actionlint found:* `ubuntu-26.04`, which actionlint 1.7.12 is older than and takes for a
+self-hosted label -- accepted in `.github/actionlint.yaml` -- and two `ls` pipelines in the release
+step of `ci.yml` (shellcheck SC2012), now `find`.
+
+*Verified:* `prek run --all-files` green with both new hooks; `zizmor` clean offline and with the
+online audits; `rhysd/actionlint:1.7.12` (with shellcheck, as the CI runner has it) clean.
+
+*Not verified:* no workflow has run with these changes. The tag path -- a cold Gradle build and the
+rewritten `find` lines in the release step -- is only checked by the linters and by reading it; the
+next tag is its test. No Kotlin changed, so `ktlintCheck detekt test` has nothing new to say.

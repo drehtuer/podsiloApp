@@ -449,7 +449,10 @@ run reach the same verdict:
 
 Beside them, https://prek.j178.dev/[prek] runs the repository hygiene hooks in
 `.pre-commit-config.yaml` -- whitespace, merge markers, private keys, executable bits, and
-YAML/JSON/TOML/XML syntax -- in `.github/workflows/prek.yml`. It is not in the image: install it on
+YAML/JSON/TOML/XML syntax -- and two over the workflows: https://github.com/rhysd/actionlint[actionlint]
+for their syntax, expressions and shell (`.github/actionlint.yaml` tells it that `ubuntu-26.04` is a
+GitHub-hosted runner), and https://docs.zizmor.sh/[zizmor] for their security -- in
+`.github/workflows/prek.yml`. It is not in the image: install it on
 the host (`uv tool install prek`), then `prek run --all-files` reproduces the job and `prek install`
 makes it the git hook. The Room schemas under `core/database/schemas/` are exempt from the final-newline
 fix, because Room rewrites them without one.

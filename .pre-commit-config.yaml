@@ -42,3 +42,19 @@ repos:
       # Changes go through a pull request. CI skips this one: it also runs on
       # pushes to main, where it would always fail.
       - id: no-commit-to-branch
+
+  # The GitHub Actions workflows. Unlike the builtin hooks above these are
+  # fetched, so they are pinned by commit; Renovate moves the commit and the
+  # `# frozen:` version together.
+  #
+  # actionlint: workflow syntax, expressions, and the shell in `run:` blocks.
+  - repo: https://github.com/rhysd/actionlint
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca  # frozen: v1.7.12
+    hooks:
+      - id: actionlint
+  # zizmor: workflow security -- unpinned actions, template injection,
+  # credentials left in .git, cache poisoning.
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8  # frozen: v1.33.1
+    hooks:
+      - id: zizmor

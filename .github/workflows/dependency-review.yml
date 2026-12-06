@@ -1,0 +1,36 @@
+---
+# Managed by ansible-github (dependency_review). Changes made here are
+# overwritten by the next playbook run; change the template in
+# roles/github_repo/templates/ instead.
+name: dependency-review
+
+# Fails a pull request that adds or updates a dependency with a known
+# vulnerability of severity moderate or higher, going by GitHub's
+# dependency graph and advisory database. What the graph doesn't see (a
+# Gradle build without dependency submission, for one) isn't checked.
+"on":
+  pull_request:
+
+concurrency:
+  group: dependency-review-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    name: dependency-review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          # A summary comment needs pull-requests: write; the job log and
+          # the job summary have it already.
+          comment-summary-in-pr: never

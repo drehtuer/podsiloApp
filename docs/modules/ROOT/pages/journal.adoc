@@ -7114,4 +7114,24 @@ with the same "1 error filtered by baseline" in `:app` and no baseline files cre
 test tasks were `UP-TO-DATE`, since nothing they read changed). The PR's one red check, CodeQL's
 `java-kotlin` autobuild, failed on "could not resolve plugin artifact
 `org.jetbrains.kotlin.jvm.gradle.plugin:2.4.21`", which main resolves in its own CodeQL runs. It reads as a
-transient repository failure, so nothing was changed for it.
+transient repository failure, so nothing was changed for it. The rerun passed.
+
+*Second review round, same day.* Four open questions. Two were claims written from AGP's
+documentation rather than observed, and one of them turned out wrong:
+
+* "`updateLintBaseline` deletes the file once nothing is left" -- *true*, now observed. A planted
+`values-v26` folder in `:feature:settings` gave a library finding; the root `updateLintBaseline`
+wrote it, and after the folder was removed the same task deleted `feature/settings/lint-baseline.xml`
+and left `app/lint-baseline.xml` byte-identical to before.
+* "`:<module>:updateLintBaseline` is enough" -- *false*. `:app:lint` reports library findings through
+`checkDependencies` against `app/lint-baseline.xml` only; with the library baselined on its own,
+`./gradlew lint` still failed in `:app:lintDebug` (2 errors, 1 filtered). The docs and the build
+script comment now say to run the root task, which writes both files.
+* `lint` joined `ktlintCheck detekt test` in `dev-environment.adoc`'s quick start and status row.
+CLAUDE.adoc §12 still names the old sequence; that is the author's brief, so it is flagged rather
+than edited.
+* The policy now has an ADR, 0032, and the one baselined finding is in `backlog.adoc`.
+
+*Lesson:* the first round's verification tested what was easy to run (a clean module, `:app`
+unchanged) and documented the rest from memory of AGP's behaviour. The planted-finding probe took
+three Gradle runs and answered both questions; it should have been the first verification.

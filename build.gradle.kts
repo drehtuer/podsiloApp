@@ -213,7 +213,9 @@ subprojects {
 // module's `lint-baseline.xml`, where there is one, records the findings that were already there when
 // warnings became errors, so they stay visible while new code is held to the rules (dev-environment.adoc
 // §5, "Android lint"). Only modules that had findings have one. Shrink it by fixing what it lists and
-// running `./gradlew :<module>:updateLintBaseline`; never regenerate it over a new finding.
+// running `./gradlew updateLintBaseline` from the root -- not per module: `:app` lints its dependencies
+// (`checkDependencies`) against its own baseline only, so a library finding belongs in both files.
+// Never regenerate a baseline over a new finding. Policy: docs/decisions/0032.
 //
 // The baseline path is set in every module whether the file exists or not: gradle.properties sets
 // `android.experimental.lint.missingBaselineIsEmptyBaseline`, so a missing file is an empty baseline.

@@ -1,0 +1,58 @@
+= 0032 -- Android lint: warnings are errors, with a baseline
+// SPDX-License-Identifier: GPL-3.0-or-later
+:idprefix:
+:idseparator: -
+
+*Status:* Accepted (2026-12-07). Part of one static-analysis baseline across the author's Android
+apps; this repository already had ktlint, detekt and coverage, and lacked only this.
+
+== Context
+
+CI ran `./gradlew lint`, but lint fails a build only on errors by default, so warnings were reported
+and never acted on. Unlike coverage (decision 0028, measured but not enforced), a lint warning is
+usually a concrete defect or a dead resource, and it is cheapest to deal with in the change that
+introduced it.
+
+== Decision
+
+Every Android module gets the same settings from `configureAndroidLint` in the root
+`build.gradle.kts`:
+
+* `abortOnError` and `warningsAsErrors`: a warning fails the build like an error.
+* `checkDependencies` on `:app`, so `:app` is linted together with every module it depends on and
+findings that only appear once manifests and resources are merged are caught.
+* `NewerVersionAvailable`, `GradleDependency` and `AndroidGradlePluginVersion` disabled. They only
+report that something newer than the pinned version exists, so with warnings as errors they would
+turn a build red on a commit that changed nothing. Version updates are Renovate's job.
+* A baseline at `lint-baseline.xml` in every module, set unconditionally, with
+`android.experimental.lint.missingBaselineIsEmptyBaseline=true` in `gradle.properties` so a missing
+file is an empty baseline. The findings that existed when this was adopted are recorded there (one,
+in `:app`) rather than fixed in the same change.
+
+Baselines are only ever shrunk: fix what one lists and run `./gradlew updateLintBaseline` from the
+root. Regenerating a baseline to make a new finding go away defeats the policy.
+
+== Consequences
+
+* *Library findings live in two baselines.* `:app:lint` reads only `app/lint-baseline.xml`, even for
+the library findings it reports through `checkDependencies`. The root `updateLintBaseline` writes
+both; the per-module task alone leaves `:app:lint` failing (observed, `dev-environment.adoc`,
+"`Android lint`").
+* *The build depends on an `android.experimental.*` flag.* AGP warns about it at configuration. If a
+later AGP drops the flag, the symptom is loud, not silent: lint creates the missing baselines in the
+clean modules and aborts with "`new baseline file was created`". The fallback then is to set the
+baseline only where the file exists, which is what the first version of this change did; the stale
+`lint_model` that version produced on a local tree is in the journal (2026-12-06).
+* A lint check added by an AGP update can fail CI on the Renovate PR that brings it. That is the
+intended place to see it.
+
+== Not chosen
+
+*Warnings stay warnings* (the state before): they accumulate unseen, which is what prompted this.
+
+*Setting the baseline only where the file exists*: no experimental flag, but the lint configuration
+then depends on the working tree, and adding or removing a baseline needs a reconfigure that a
+`generate*LintModel` task left `UP-TO-DATE` did not pick up.
+
+*Fixing the one existing finding instead of baselining it*: moving the launcher-icon resources out of
+`mipmap-anydpi-v26` is a change to check on a device, so it is left as a separate piece of work.

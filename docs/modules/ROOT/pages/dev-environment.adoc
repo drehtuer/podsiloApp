@@ -439,6 +439,13 @@ The findings that were already there when warnings became errors are recorded in
 `./gradlew :<module>:updateLintBaseline`, but never regenerate it to make a new finding go away. A
 module without a baseline file has no baseline, and every finding in it fails the build.
 
+Every Android module points lint at its own `lint-baseline.xml`, whether the file exists or not.
+`gradle.properties` sets `android.experimental.lint.missingBaselineIsEmptyBaseline`, so a missing
+file counts as an empty baseline instead of lint creating one and aborting. `updateLintBaseline`
+then writes the file where there are findings and deletes it where none are left, with no change to
+the build script. AGP prints a warning at configuration because the option is experimental; that
+warning is expected.
+
 === YAML and shell linting
 
 `ktlintCheck` and `detekt` cover Kotlin, which leaves two languages in this repository that nothing

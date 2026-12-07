@@ -215,6 +215,11 @@ subprojects {
 // §5, "Android lint"). Only modules that had findings have one. Shrink it by fixing what it lists and
 // running `./gradlew :<module>:updateLintBaseline`; never regenerate it over a new finding.
 //
+// The baseline path is set in every module whether the file exists or not: gradle.properties sets
+// `android.experimental.lint.missingBaselineIsEmptyBaseline`, so a missing file is an empty baseline.
+// Setting it only where the file existed made the lint configuration depend on the working tree, and a
+// lint model generated before a baseline was removed kept naming it (journal.adoc, 2026-12-06).
+//
 // The three disabled checks only ask whether a newer version of a dependency, of AGP or of Gradle
 // exists. With warnings as errors they would turn a green build red on a commit that changed nothing,
 // the day something upstream publishes a release; keeping up to date is Renovate's job.
@@ -224,6 +229,6 @@ fun configureAndroidLint(
 ) {
     lint.abortOnError = true
     lint.warningsAsErrors = true
-    project.file("lint-baseline.xml").takeIf { it.exists() }?.let { lint.baseline = it }
+    lint.baseline = project.file("lint-baseline.xml")
     lint.disable += setOf("NewerVersionAvailable", "GradleDependency", "AndroidGradlePluginVersion")
 }

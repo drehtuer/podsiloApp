@@ -7099,3 +7099,19 @@ it; a clean checkout (CI) never sees this.
 filtered by baseline" in `:app`, no findings anywhere else), and `./gradlew test` passes: 931 tests,
 0 failures, 3 skipped (the opodsync integration tests). *Not verified:* the device test set was not
 run; nothing outside the lint configuration changed.
+
+*Follow-up, 2026-12-07 (PR review):* the automated review asked whether setting the baseline only
+where the file exists was deliberate, given the stale lint model above. It was a workaround, and the
+review was right to question it: the lint configuration depended on the working tree. AGP has a
+switch for this, `android.experimental.lint.missingBaselineIsEmptyBaseline`. It is now set in
+`gradle.properties`, and `configureAndroidLint` points every module at its `lint-baseline.xml`
+unconditionally. A missing file counts as an empty baseline, and `updateLintBaseline` creates or
+deletes the file itself. The cost is a configuration-time "option is experimental" warning from AGP.
+Verified with `build/intermediates/lint*` deleted first: `./gradlew ktlintCheck detekt lint` passes
+with the same "1 error filtered by baseline" in `:app` and no baseline files created elsewhere;
+`:feature:settings:updateLintBaseline` creates no file and `:app:updateLintBaseline` leaves
+`app/lint-baseline.xml` unchanged; `./gradlew test` passes, 931 tests, 0 failures, 3 skipped (most
+test tasks were `UP-TO-DATE`, since nothing they read changed). The PR's one red check, CodeQL's
+`java-kotlin` autobuild, failed on "could not resolve plugin artifact
+`org.jetbrains.kotlin.jvm.gradle.plugin:2.4.21`", which main resolves in its own CodeQL runs. It reads as a
+transient repository failure, so nothing was changed for it.

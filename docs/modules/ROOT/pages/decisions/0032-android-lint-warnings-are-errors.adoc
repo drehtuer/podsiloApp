@@ -38,7 +38,7 @@ root. Regenerating a baseline to make a new finding go away defeats the policy.
 the library findings it reports through `checkDependencies`. The root `updateLintBaseline` writes
 both; the per-module task alone leaves `:app:lint` failing (observed, `dev-environment.adoc`,
 "`Android lint`").
-* *The build depends on an `android.experimental.*` flag.* AGP warns about it at configuration. If a
+* *The build depends on an `+android.experimental.*+` flag.* AGP warns about it at configuration. If a
 later AGP drops the flag, the symptom is loud, not silent: lint creates the missing baselines in the
 clean modules and aborts with "`new baseline file was created`". The fallback then is to set the
 baseline only where the file exists, which is what the first version of this change did; the stale

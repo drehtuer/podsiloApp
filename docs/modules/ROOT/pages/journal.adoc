@@ -7135,3 +7135,12 @@ than edited.
 *Lesson:* the first round's verification tested what was easy to run (a clean module, `:app`
 unchanged) and documented the rest from memory of AGP's behaviour. The planted-finding probe took
 three Gradle runs and answered both questions; it should have been the first verification.
+
+*Third review round.* One finding: in ADR 0032, the `+*+` of `+android.experimental.*+` inside a bold
+phrase closed the bold early. Rendering it with the `ghcr.io/drehtuer/docs` image confirmed it
+(the bold ended inside the code span); a literal passthrough around the flag name fixes it.
+Asciidoctor prints no warning for this, so the docs build would not have caught it. A tag-nesting
+check over the rendered pages this PR touches found three more in older text (`dev-environment.adoc`:
+the ktlint `+_errors.bin+` paragraph and `+PODSILO_DEBUG_*+`; `backlog.adoc`: the `run-podsilo` entry),
+left for a separate change. `SECURITY.md` now names `lint` in the checks a fix has to pass, as
+`dev-environment.adoc` does; CLAUDE.adoc §12 is still the author's call.

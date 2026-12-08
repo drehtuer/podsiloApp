@@ -7071,3 +7071,76 @@ online audits; `rhysd/actionlint:1.7.12` (with shellcheck, as the CI runner has 
 *Not verified:* no workflow has run with these changes. The tag path -- a cold Gradle build and the
 rewritten `find` lines in the release step -- is only checked by the linters and by reading it; the
 next tag is its test. No Kotlin changed, so `ktlintCheck detekt test` has nothing new to say.
+
+== 2026-12-06 — Android lint: warnings as errors, and a baseline
+
+*Attempted:* one static-analysis baseline across the author's six Android apps, with this
+repository as the reference for ktlint (ktlint-gradle 14.2.0), detekt 1.23.8 and coverage. The one
+thing this repository lacked was the Android lint half: lint ran in CI, but only errors failed it.
+The root `build.gradle.kts` now gives every Android module the same lint settings
+(`configureAndroidLint`): `abortOnError`, `warningsAsErrors`, and `checkDependencies` on `:app`. The
+three checks that only ask whether a newer version exists (`NewerVersionAvailable`,
+`GradleDependency`, `AndroidGradlePluginVersion`) are disabled, as in dInfinityApp and
+NextGalleryApp, because with warnings as errors they would fail a build that changed nothing.
+
+*What the first run found:* exactly one warning, `ObsoleteSdkInt` on `app/src/main/res/mipmap-anydpi-v26`
+(minSdk is 33). It is recorded in `app/lint-baseline.xml` rather than fixed, since moving launcher-icon
+resources is a change to check on a device. Only modules with findings get a baseline file;
+`configureAndroidLint` sets the baseline only where the file exists, so that the seven clean
+modules stay held to every rule.
+
+*What went wrong:* after deleting the empty baselines lint created for the clean modules, the next
+run recreated them and failed ("Aborting build since new baseline file was created"). The
+`generate*LintModel` tasks stayed `UP-TO-DATE` although the baseline was no longer configured: the
+model in `build/intermediates/lint_model` still named it. Deleting `build/intermediates/lint*` fixed
+it; a clean checkout (CI) never sees this.
+
+*Verified* in `ghcr.io/drehtuer/android`: `./gradlew ktlintCheck detekt lint` passes ("1 error
+filtered by baseline" in `:app`, no findings anywhere else), and `./gradlew test` passes: 931 tests,
+0 failures, 3 skipped (the opodsync integration tests). *Not verified:* the device test set was not
+run; nothing outside the lint configuration changed.
+
+*Follow-up, 2026-12-07 (PR review):* the automated review asked whether setting the baseline only
+where the file exists was deliberate, given the stale lint model above. It was a workaround, and the
+review was right to question it: the lint configuration depended on the working tree. AGP has a
+switch for this, `android.experimental.lint.missingBaselineIsEmptyBaseline`. It is now set in
+`gradle.properties`, and `configureAndroidLint` points every module at its `lint-baseline.xml`
+unconditionally. A missing file counts as an empty baseline, and `updateLintBaseline` creates or
+deletes the file itself. The cost is a configuration-time "option is experimental" warning from AGP.
+Verified with `build/intermediates/lint*` deleted first: `./gradlew ktlintCheck detekt lint` passes
+with the same "1 error filtered by baseline" in `:app` and no baseline files created elsewhere;
+`:feature:settings:updateLintBaseline` creates no file and `:app:updateLintBaseline` leaves
+`app/lint-baseline.xml` unchanged; `./gradlew test` passes, 931 tests, 0 failures, 3 skipped (most
+test tasks were `UP-TO-DATE`, since nothing they read changed). The PR's one red check, CodeQL's
+`java-kotlin` autobuild, failed on "could not resolve plugin artifact
+`org.jetbrains.kotlin.jvm.gradle.plugin:2.4.21`", which main resolves in its own CodeQL runs. It reads as a
+transient repository failure, so nothing was changed for it. The rerun passed.
+
+*Second review round, same day.* Four open questions. Two were claims written from AGP's
+documentation rather than observed, and one of them turned out wrong:
+
+* "`updateLintBaseline` deletes the file once nothing is left" -- *true*, now observed. A planted
+`values-v26` folder in `:feature:settings` gave a library finding; the root `updateLintBaseline`
+wrote it, and after the folder was removed the same task deleted `feature/settings/lint-baseline.xml`
+and left `app/lint-baseline.xml` byte-identical to before.
+* "`:<module>:updateLintBaseline` is enough" -- *false*. `:app:lint` reports library findings through
+`checkDependencies` against `app/lint-baseline.xml` only; with the library baselined on its own,
+`./gradlew lint` still failed in `:app:lintDebug` (2 errors, 1 filtered). The docs and the build
+script comment now say to run the root task, which writes both files.
+* `lint` joined `ktlintCheck detekt test` in `dev-environment.adoc`'s quick start and status row.
+CLAUDE.adoc §12 still names the old sequence; that is the author's brief, so it is flagged rather
+than edited.
+* The policy now has an ADR, 0032, and the one baselined finding is in `backlog.adoc`.
+
+*Lesson:* the first round's verification tested what was easy to run (a clean module, `:app`
+unchanged) and documented the rest from memory of AGP's behaviour. The planted-finding probe took
+three Gradle runs and answered both questions; it should have been the first verification.
+
+*Third review round.* One finding: in ADR 0032, the `+*+` of `+android.experimental.*+` inside a bold
+phrase closed the bold early. Rendering it with the `ghcr.io/drehtuer/docs` image confirmed it
+(the bold ended inside the code span); a literal passthrough around the flag name fixes it.
+Asciidoctor prints no warning for this, so the docs build would not have caught it. A tag-nesting
+check over the rendered pages this PR touches found three more in older text (`dev-environment.adoc`:
+the ktlint `+_errors.bin+` paragraph and `+PODSILO_DEBUG_*+`; `backlog.adoc`: the `run-podsilo` entry),
+left for a separate change. `SECURITY.md` now names `lint` in the checks a fix has to pass, as
+`dev-environment.adoc` does; CLAUDE.adoc §12 is still the author's call.

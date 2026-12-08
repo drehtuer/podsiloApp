@@ -112,6 +112,11 @@ nav gap or a missing attribute -- first runs *after* a merge. That is exactly ho
 need guarding with `if: github.event_name == 'push'`, and getting that wrong publishes from a branch
 or stops publishing altogether. Worth doing deliberately, not as a footnote to a fix.
 
+* *Empty `app/lint-baseline.xml`.* It holds one finding, `ObsoleteSdkInt` on
+`app/src/main/res/mipmap-anydpi-v26` (minSdk is 33, so the `-v26` qualifier does nothing). Merge
+the folder into `mipmap-anydpi`, check the launcher icon on a device, then run
+`./gradlew updateLintBaseline`, which deletes the file once it is empty (ADR 0032).
+
 == Declined, with reasons
 
 * *An "alternative log in using app password" form.* Nextcloud offers one on its own flow page, and

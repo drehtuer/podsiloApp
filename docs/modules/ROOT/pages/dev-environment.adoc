@@ -45,9 +45,9 @@ below differ enormously in how well-proven they are.
 | ✅ Verified
 | 2026-11-29: `builder` remapped to the host UID, `sudo host-access` joins the kvm/docker GIDs -- see <<4-host-uidgid-portability,§4>>
 
-| *Tier 1 -- `./gradlew ktlintCheck detekt test`*
+| *Tier 1 -- `./gradlew ktlintCheck detekt lint test`*
 | ✅ *Verified green*
-| 2026-11-29: *931 tests, 0 failures, 3 skipped*, exit 0 (JDK 21, in the shared build container). This row is the one place the count is kept -- README quotes it, and nothing else should
+| 2026-12-07: *931 tests, 0 failures, 3 skipped*, exit 0 (JDK 21, in the shared build container; `lint` part of the check since then, see <<android-lint>>). This row is the one place the count is kept -- README quotes it, and nothing else should
 
 | `./gradlew assembleDebug`
 | ✅ Verified
@@ -187,7 +187,7 @@ Then, inside the container:
 
 [,bash]
 ----
-./gradlew ktlintCheck detekt test
+./gradlew ktlintCheck detekt lint test
 ----
 
 That is the full Tier 1 acceptance check and the same sequence CI runs.
@@ -198,7 +198,7 @@ for anything else -- goes through the same container with `devcontainer exec`:
 [,bash]
 ----
 devcontainer up   --workspace-folder .
-devcontainer exec --workspace-folder . ./gradlew ktlintCheck detekt test
+devcontainer exec --workspace-folder . ./gradlew ktlintCheck detekt lint test
 ----
 
 The container is the shared build image `ghcr.io/drehtuer/android-emulator` plus a thin layer for
@@ -338,7 +338,7 @@ CLAUDE.md §4 requires that following this document literally gets you to a gree
 bash .devcontainer/post-create.sh
 
 # 2. Lint, static analysis, and the Tier 1 unit tests.
-./gradlew ktlintCheck detekt test
+./gradlew ktlintCheck detekt lint test
 
 # 3. The three languages Gradle cannot see (see below). All are also CI steps.
 yamllint .
@@ -419,6 +419,41 @@ changed lock files in the same PR. Not yet observed here (`decisions/0030`). If 
 "enforced by Dependency Locking", run the command above on its branch and push. Renovate then treats
 the branch as edited by someone else and stops rebasing it, so merge it soon or close it and let
 Renovate open a fresh one.
+
+=== Android lint
+
+`./gradlew lint` runs Android lint in every Android module with the same settings, set once in the
+root `build.gradle.kts` (`configureAndroidLint`): `abortOnError`, and `warningsAsErrors`, so a
+warning fails the build like an error. `:app` also sets `checkDependencies`, which lints it together
+with every module it depends on and catches what only shows once their manifests and resources are
+merged.
+
+Three checks are disabled: `NewerVersionAvailable`, `GradleDependency` and
+`AndroidGradlePluginVersion`. They only ask whether something newer than the pinned version exists,
+and with warnings as errors they would turn a green build red on a commit that changed nothing, the
+day a dependency publishes a release. Keeping up to date is Renovate's job.
+
+The findings that were already there when warnings became errors are recorded in a
+`lint-baseline.xml` in the module, and lint does not report them again; only `:app` has one (an
+`ObsoleteSdkInt` on `mipmap-anydpi-v26`). Fix what a baseline lists and shrink it with
+`./gradlew updateLintBaseline`, but never regenerate it to make a new finding go away. A module
+without a baseline file has no baseline, and every finding in it fails the build.
+
+*Run `updateLintBaseline` from the root, never as `:<module>:updateLintBaseline`.* `:app:lint`,
+because of `checkDependencies`, reports a library module's findings itself and reads only
+`app/lint-baseline.xml`, not the library's baseline. A finding in a library therefore has to be in
+both files, and the root task writes both. Tried on 2026-12-07 with a planted `values-v26` folder in
+`:feature:settings`: after `:feature:settings:updateLintBaseline` alone, `./gradlew lint` still
+failed in `:app:lintDebug`; after the root task it passed, and once the folder was gone the root
+task deleted the library's file and restored `app/lint-baseline.xml` byte for byte.
+
+Every Android module points lint at its own `lint-baseline.xml`, whether the file exists or not.
+`gradle.properties` sets `android.experimental.lint.missingBaselineIsEmptyBaseline`, so a missing
+file counts as an empty baseline instead of lint creating one and aborting. `updateLintBaseline`
+then writes the file where there are findings and deletes it where none are left (both observed in
+the run above), with no change to the build script. AGP prints a warning at configuration because
+the option is experimental; that warning is expected. The reasoning behind the whole policy is
+xref:decisions/0032-android-lint-warnings-are-errors.adoc[decision 0032].
 
 === YAML and shell linting
 
@@ -699,7 +734,7 @@ expect to reconnect afterwards; restoring that backup is itself gated on being c
 (`UI.adoc` §7), which is the intended order.
 
 *It never runs on CI, and that isolation is structural rather than a matter of tagging.*
-`.github/workflows/ci.yml` runs `ktlintCheck`, `detekt`, `test` and `assembleDebug` -- nothing else.
+`.github/workflows/ci.yml` runs `ktlintCheck`, `detekt`, `lint`, the Tier 1 tests and the APK builds -- nothing else.
 A test in `src/test/` runs on CI; a test in `src/androidTest/` runs only here. Do not add
 `connectedAndroidTest` to the workflow: GitHub's runners have no device, so the job could only be
 skipped, fail, or boot an emulator whose whole purpose is to _not_ be the thing these tests check.

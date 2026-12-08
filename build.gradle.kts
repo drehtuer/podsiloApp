@@ -184,6 +184,7 @@ subprojects {
         extensions.configure<com.android.build.api.dsl.LibraryExtension> {
             buildTypes.getByName("debug") { enableUnitTestCoverage = true }
             testCoverage.jacocoVersion = rootProject.libs.versions.jacoco.get()
+            lint { configureAndroidLint(this, project) }
         }
         // Resolved out here on purpose: inside `coverage.configure` the receiver is the root task,
         // so `$path` there would read `:coverage` rather than this module's path.
@@ -195,8 +196,41 @@ subprojects {
         extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
             buildTypes.getByName("debug") { enableUnitTestCoverage = true }
             testCoverage.jacocoVersion = rootProject.libs.versions.jacoco.get()
+            lint {
+                configureAndroidLint(this, project)
+                // `:app` is linted together with every module it depends on, so a finding that only
+                // shows once the manifests and resources are merged (an unused resource, a missing
+                // translation across modules) is still caught.
+                checkDependencies = true
+            }
         }
         val reportTaskPath = "$path:createDebugUnitTestCoverageReport"
         coverage.configure { dependsOn(reportTaskPath) }
     }
+}
+
+// Android lint, the same settings for every Android module: warnings fail the build like errors. A
+// module's `lint-baseline.xml`, where there is one, records the findings that were already there when
+// warnings became errors, so they stay visible while new code is held to the rules (dev-environment.adoc
+// §5, "Android lint"). Only modules that had findings have one. Shrink it by fixing what it lists and
+// running `./gradlew updateLintBaseline` from the root -- not per module: `:app` lints its dependencies
+// (`checkDependencies`) against its own baseline only, so a library finding belongs in both files.
+// Never regenerate a baseline over a new finding. Policy: docs/decisions/0032.
+//
+// The baseline path is set in every module whether the file exists or not: gradle.properties sets
+// `android.experimental.lint.missingBaselineIsEmptyBaseline`, so a missing file is an empty baseline.
+// Setting it only where the file existed made the lint configuration depend on the working tree, and a
+// lint model generated before a baseline was removed kept naming it (journal.adoc, 2026-12-06).
+//
+// The three disabled checks only ask whether a newer version of a dependency, of AGP or of Gradle
+// exists. With warnings as errors they would turn a green build red on a commit that changed nothing,
+// the day something upstream publishes a release; keeping up to date is Renovate's job.
+fun configureAndroidLint(
+    lint: com.android.build.api.dsl.Lint,
+    project: Project,
+) {
+    lint.abortOnError = true
+    lint.warningsAsErrors = true
+    lint.baseline = project.file("lint-baseline.xml")
+    lint.disable += setOf("NewerVersionAvailable", "GradleDependency", "AndroidGradlePluginVersion")
 }

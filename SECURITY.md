@@ -127,4 +127,4 @@ open backlog item, not an oversight:
 Pull requests are welcome for security fixes, but for anything exploitable please report privately
 first so the advisory and the fix can go out together. `CLAUDE.md` §7 applies to a security fix like
 any other: it needs a regression test that fails before the fix, and `./gradlew ktlintCheck detekt
-test` has to pass.
+lint test` has to pass.
